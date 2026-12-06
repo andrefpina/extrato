@@ -5,6 +5,7 @@ namespace App\Cards;
 use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\UnknownProvider;
+use App\Cards\Providers\Demo\DemoProvider;
 use Closure;
 
 /**
@@ -20,7 +21,7 @@ final class ProviderRegistry
      */
     public function __construct()
     {
-        //
+        $this->register('demo', fn (StateStore $state) => new DemoProvider);
     }
 
     /**
