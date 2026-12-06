@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Commands\Concerns;
+
+use App\Cards\Contracts\Provider;
+use App\Cards\Contracts\StateStore;
+use App\Cards\Credentials;
+use App\Cards\PendingLogin;
+use App\Cards\ProviderInfo;
+use App\Cards\Session;
+use App\Cards\State\FileStateStore;
+use App\Cards\State\NullStateStore;
+use App\Cli\Terminal;
+use App\Commands\MissingInput;
+use Laravel\Prompts\Prompt;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+use function Laravel\Prompts\password;
+use function Laravel\Prompts\text;
+
+/**
+ * Logs in to a provider from the terminal. Credentials come from the
+ * environment or a prompt, codes from a hidden prompt (or, for the demo
+ * only, EXTRATO_DEMO_CODE), and every prompt goes to standard error.
+ */
+trait LogsIn
+{
+    /**
+     * A folder from --state-dir, or else EXTRATO_STATE_DIR; with neither,
+     * nothing is kept between runs.
+     */
+    protected function stateStore(): StateStore
+    {
+        $directory = $this->option('state-dir');
+
+        if (! is_string($directory) || $directory === '') {
+            $directory = $this->environment('EXTRATO_STATE_DIR');
+        }
+
+        return $directory === null ? new NullStateStore : new FileStateStore($directory);
+    }
+
+    /**
+     * @throws MissingInput when a credential or a code is needed and there is no terminal to ask for it
+     */
+    protected function logIn(Provider $provider): Session
+    {
+        Prompt::setOutput($this->errorOutput());
+
+        $info = $provider->info();
+        $credentials = $info->needsCredentials ? $this->credentials($info) : Credentials::none();
+        $login = $provider->login($credentials);
+
+        if ($login instanceof Session) {
+            return $login;
+        }
+
+        return $provider->completeLogin($credentials, $login, $this->code($info, $login));
+    }
+
+    /**
+     * Writes a line to standard error, as it is.
+     */
+    protected function note(string $line): void
+    {
+        $this->errorOutput()->writeln($line, OutputInterface::OUTPUT_RAW);
+    }
+
+    private function credentials(ProviderInfo $info): Credentials
+    {
+        [$usernameVariable, $passwordVariable] = $info->credentialVariables();
+        $username = $this->environment($usernameVariable);
+        $password = $this->environment($passwordVariable);
+        $missing = array_keys(array_filter([$usernameVariable => $username === null, $passwordVariable => $password === null]));
+
+        if ($missing !== [] && ! $this->hasTerminal()) {
+            throw MissingInput::credentials($missing);
+        }
+
+        return new Credentials(
+            $username ?? text("Username for {$info->label}", required: true),
+            $password ?? password("Password for {$info->label}", required: true),
+        );
+    }
+
+    private function code(ProviderInfo $info, PendingLogin $pending): string
+    {
+        // The demo's code is public, so it alone may come from the
+        // environment; a real provider's code is only ever typed.
+        if ($info->name === 'demo' && ($code = $this->environment('EXTRATO_DEMO_CODE')) !== null) {
+            return $code;
+        }
+
+        if (! $this->hasTerminal()) {
+            throw MissingInput::code($info->label);
+        }
+
+        $label = $pending->sentTo === null ? "Code for {$info->label}" : "Code sent to {$pending->sentTo}";
+
+        return password($label, required: true);
+    }
+
+    private function hasTerminal(): bool
+    {
+        return $this->laravel->make(Terminal::class)->isInteractive();
+    }
+
+    /**
+     * The one place the commands read the environment. An empty variable
+     * counts as unset.
+     */
+    private function environment(string $name): ?string
+    {
+        $value = getenv($name);
+
+        return $value === false || $value === '' ? null : $value;
+    }
+
+    private function errorOutput(): OutputInterface
+    {
+        $output = $this->output->getOutput();
+
+        return $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+    }
+}

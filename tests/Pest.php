@@ -5,8 +5,11 @@ use App\Cards\DateRange;
 use App\Cards\Movement;
 use App\Cards\ProviderRegistry;
 use App\Cards\State\NullStateStore;
+use App\Cli\Terminal;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\Console\Tester\CommandTester;
 use Tests\TestCase;
 
 /*
@@ -49,4 +52,45 @@ function demoMovements(): array
     }
 
     return $movements;
+}
+
+/**
+ * Runs a command as a terminal would, with standard output and standard
+ * error kept apart.
+ *
+ * @param  array<string, mixed>  $input
+ */
+function runCommand(string $name, array $input = []): CommandTester
+{
+    $tester = new CommandTester(Artisan::all()[$name]);
+    $tester->execute($input, ['capture_stderr_separately' => true]);
+
+    return $tester;
+}
+
+/**
+ * Binds a terminal that is, or is not, there to answer prompts.
+ */
+function terminal(bool $interactive): void
+{
+    app()->instance(Terminal::class, new class($interactive) extends Terminal
+    {
+        public function __construct(private readonly bool $interactive) {}
+
+        public function isInteractive(): bool
+        {
+            return $this->interactive;
+        }
+    });
+}
+
+/**
+ * Unsets the environment variables the commands read, so a test neither
+ * inherits them from the shell nor leaves them to the next test.
+ */
+function unsetEnvironment(): void
+{
+    foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'FAKE_USERNAME', 'FAKE_PASSWORD'] as $name) {
+        putenv($name);
+    }
 }
