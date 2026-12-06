@@ -1,0 +1,12 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # The scaffold passes level max; keep it there as the core is ported.
+    level: max
+    paths:
+        - app
+        - bootstrap
+        - config
+    # tests/ is left out: Pest binds `$this` in test closures to TestCall,
+    # so every `$this->artisan()` call is reported from level 1 upwards.
