@@ -9,6 +9,10 @@ arch('the core does not depend on the command line')
 
 arch('the core never logs')->expect('App\Cards')->not->toUse('Illuminate\Support\Facades\Log');
 
+arch('providers are reached only through the registry')
+    ->expect('App\Cards\Providers')
+    ->toOnlyBeUsedIn('App\Cards');
+
 arch('no debugging calls')->expect(['dd', 'dump', 'ray', 'var_dump'])->not->toBeUsed();
 
 test('stray HTTP requests are refused', function () {
