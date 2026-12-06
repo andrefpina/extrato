@@ -9,6 +9,8 @@ use App\Cli\Terminal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Laravel\Prompts\Prompt;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\TestCase;
 
@@ -59,13 +61,22 @@ function demoMovements(): array
  * error kept apart.
  *
  * @param  array<string, mixed>  $input
+ * @param  array<string, mixed>  $options  CommandTester::execute() options, such as the verbosity
  */
-function runCommand(string $name, array $input = []): CommandTester
+function runCommand(string $name, array $input = [], array $options = []): CommandTester
 {
     $tester = new CommandTester(Artisan::all()[$name]);
-    $tester->execute($input, ['capture_stderr_separately' => true]);
+    $tester->execute($input, ['capture_stderr_separately' => true, ...$options]);
 
     return $tester;
+}
+
+/**
+ * Where Laravel Prompts writes, which it keeps to itself.
+ */
+function promptOutput(): OutputInterface
+{
+    return Closure::bind(static fn () => Prompt::output(), null, Prompt::class)();
 }
 
 /**
@@ -90,7 +101,7 @@ function terminal(bool $interactive): void
  */
 function unsetEnvironment(): void
 {
-    foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'FAKE_USERNAME', 'FAKE_PASSWORD'] as $name) {
+    foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'EXTRATO_LOCALE', 'FAKE_USERNAME', 'FAKE_PASSWORD'] as $name) {
         putenv($name);
     }
 }

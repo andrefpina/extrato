@@ -5,8 +5,10 @@ namespace App\Commands\Concerns;
 use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Credentials;
+use App\Cards\Exceptions\UnknownProvider;
 use App\Cards\PendingLogin;
 use App\Cards\ProviderInfo;
+use App\Cards\ProviderRegistry;
 use App\Cards\Session;
 use App\Cards\State\FileStateStore;
 use App\Cards\State\NullStateStore;
@@ -23,9 +25,23 @@ use function Laravel\Prompts\text;
  * Logs in to a provider from the terminal. Credentials come from the
  * environment or a prompt, codes from a hidden prompt (or, for the demo
  * only, EXTRATO_DEMO_CODE), and every prompt goes to standard error.
+ *
+ * A command using it must declare a {provider} argument and a --state-dir
+ * option, which providerInfo() and stateStore() read.
  */
 trait LogsIn
 {
+    /**
+     * The info of the provider the command names. Call it before
+     * stateStore(), so a bad name makes no folder.
+     *
+     * @throws UnknownProvider when no provider goes by that name
+     */
+    protected function providerInfo(ProviderRegistry $registry): ProviderInfo
+    {
+        return $registry->make($this->argument('provider'), new NullStateStore)->info();
+    }
+
     /**
      * A folder from --state-dir, or else EXTRATO_STATE_DIR; with neither,
      * nothing is kept between runs.
@@ -101,9 +117,13 @@ trait LogsIn
         return password($label, required: true);
     }
 
+    /**
+     * Whether someone can answer a prompt: not under --no-interaction, and
+     * only with a terminal.
+     */
     private function hasTerminal(): bool
     {
-        return $this->laravel->make(Terminal::class)->isInteractive();
+        return $this->input->isInteractive() && $this->laravel->make(Terminal::class)->isInteractive();
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Cards\PendingLogin;
 use App\Cards\ProviderInfo;
 use App\Cards\Session;
 use App\Cards\State\NullStateStore;
+use Closure;
 
 /**
  * A provider that needs credentials and, unless told otherwise, a code at
@@ -27,9 +28,18 @@ final class FakeProvider implements Provider
     /** The credentials login() was given, null until it is called. */
     public ?Credentials $credentials = null;
 
+    /** @var list<DateRange> the ranges movements() was asked for, in order */
+    public array $ranges = [];
+
+    /**
+     * @param  list<Account>|(Closure(): list<Account>)|null  $accounts  what accounts() gives, or does; by default one card, …1111
+     * @param  (Closure(Account, DateRange): MovementBatch)|null  $movements  what movements() gives, or does; by default no movements
+     */
     public function __construct(
         public readonly StateStore $state = new NullStateStore,
         private readonly CodePolicy $code = CodePolicy::EveryLogin,
+        private readonly array|Closure|null $accounts = null,
+        private readonly ?Closure $movements = null,
     ) {}
 
     public function info(): ProviderInfo
@@ -56,11 +66,15 @@ final class FakeProvider implements Provider
     /** @return list<Account> */
     public function accounts(Session $session): array
     {
-        return [new Account('FAKE00001111', 'Fake card …1111')];
+        $accounts = $this->accounts instanceof Closure ? ($this->accounts)() : $this->accounts;
+
+        return $accounts ?? [new Account('FAKE00001111', 'Fake card …1111')];
     }
 
     public function movements(Session $session, Account $account, DateRange $range): MovementBatch
     {
-        return new MovementBatch([]);
+        $this->ranges[] = $range;
+
+        return $this->movements === null ? new MovementBatch([]) : ($this->movements)($account, $range);
     }
 }

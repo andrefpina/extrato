@@ -2,16 +2,18 @@
 
 namespace App\Commands;
 
-use App\Cards\Exceptions\LoginFailed;
 use App\Cards\Exceptions\UnknownProvider;
 use App\Cards\ProviderRegistry;
 use App\Commands\Concerns\LogsIn;
+use App\Commands\Concerns\SummarisesErrors;
 use LaravelZero\Framework\Commands\Command;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 final class AccountsCommand extends Command
 {
     use LogsIn;
+    use SummarisesErrors;
 
     /** @var string */
     protected $signature = 'accounts
@@ -24,19 +26,21 @@ final class AccountsCommand extends Command
     public function handle(ProviderRegistry $registry): int
     {
         try {
-            $provider = $registry->make($this->argument('provider'), $this->stateStore());
-            $session = $this->logIn($provider);
+            $info = $this->providerInfo($registry);
         } catch (UnknownProvider $e) {
             $this->note($e->getMessage());
 
             return self::INVALID;
-        } catch (MissingInput|LoginFailed $e) {
-            $this->note($e->getMessage());
-
-            return self::FAILURE;
         }
 
-        foreach ($provider->accounts($session) as $account) {
+        try {
+            $provider = $registry->make($this->argument('provider'), $this->stateStore());
+            $accounts = $provider->accounts($this->logIn($provider));
+        } catch (Throwable $e) {
+            return $this->failed($e, $info);
+        }
+
+        foreach ($accounts as $account) {
             $this->output->writeln($account->label, OutputInterface::OUTPUT_RAW);
         }
 

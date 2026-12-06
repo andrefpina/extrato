@@ -6,6 +6,7 @@ use App\Cards\Credentials;
 use App\Cards\ProviderRegistry;
 use App\Cards\State\NullStateStore;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Http\Client\ConnectionException;
 use Tests\Support\FakeProvider;
 
 beforeEach(function () {
@@ -49,6 +50,13 @@ it('refuses an unknown provider as bad usage', function () {
     expect($tester->getStatusCode())->toBe(2)
         ->and($tester->getDisplay())->toBe('')
         ->and($tester->getErrorOutput())->toBe("Unknown provider \"nope\".\n");
+});
+
+it('makes no state folder for an unknown provider', function () {
+    $tester = runCommand('accounts', ['provider' => 'nope', '--state-dir' => "{$this->stateDirs}/state"]);
+
+    expect($tester->getStatusCode())->toBe(2)
+        ->and("{$this->stateDirs}/state")->not->toBeDirectory();
 });
 
 it('ignores EXTRATO_DEMO_CODE for any provider but the demo', function () {
@@ -123,7 +131,36 @@ it('fails with the provider message, on one line, when the code is wrong', funct
 
     expect($tester->getStatusCode())->toBe(1)
         ->and($tester->getDisplay())->toBe('')
-        ->and($tester->getErrorOutput())->toBe("Demo did not accept the code.\n");
+        ->and($tester->getErrorOutput())->toBe("Demo: Demo did not accept the code.\n");
+});
+
+it('sums up an error from accounts() in one line', function () {
+    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => new FakeProvider($state, CodePolicy::Never, fn () => throw new ConnectionException('cURL error 6: S3cret!')));
+    putenv('FAKE_USERNAME=fake-user');
+    putenv('FAKE_PASSWORD=fake-password');
+
+    $tester = runCommand('accounts', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(1)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Could not reach Fake.\n");
+});
+
+it('treats --no-interaction as no terminal, even at one', function () {
+    putenv('FAKE_USERNAME=fake-user');
+    terminal(true);
+
+    $this->artisan('accounts', ['provider' => 'fake', '--no-interaction' => true])
+        ->expectsOutputToContain('Set FAKE_PASSWORD, or run with a terminal')
+        ->assertExitCode(1);
+});
+
+it('sends prompts to standard error', function () {
+    putenv('EXTRATO_DEMO_CODE=123456');
+
+    $tester = runCommand('accounts', ['provider' => 'demo']);
+
+    expect(promptOutput())->toBe($tester->getOutput()->getErrorOutput());
 });
 
 it('keeps state in --state-dir, which wins over EXTRATO_STATE_DIR', function () {
