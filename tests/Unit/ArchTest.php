@@ -7,6 +7,8 @@ arch('the core does not depend on the command line')
     ->expect('App\Cards')
     ->not->toUse(['App\Commands', 'App\Output', 'Laravel\Prompts', 'LaravelZero']);
 
+arch('the output formats do not depend on the commands')->expect('App\Output')->not->toUse('App\Commands');
+
 arch('the core never logs')->expect('App\Cards')->not->toUse('Illuminate\Support\Facades\Log');
 
 arch('providers are reached only through the registry')

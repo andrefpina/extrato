@@ -13,3 +13,11 @@ trim_trailing_whitespace = false
 
 [*.yml]
 indent_size = 2
+
+# Golden files are compared byte for byte: keep their CRLF, tabs and BOM.
+[tests/Fixtures/golden/**]
+charset = unset
+end_of_line = unset
+indent_style = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

@@ -2,3 +2,6 @@
 /.github export-ignore
 CONTRIBUTING.md export-ignore
 CHANGELOG.md export-ignore
+
+# Golden files are compared byte for byte: keep their CRLF, tabs and BOM.
+/tests/Fixtures/golden/** -text

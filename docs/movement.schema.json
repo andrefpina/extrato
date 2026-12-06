@@ -1,0 +1,52 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "extrato movements",
+    "description": "The JSON output of extrato: card movements, in the order the provider and its accounts gave them.",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider", "account", "date", "description", "details", "amount", "currency", "settled", "id"],
+        "properties": {
+            "provider": {
+                "description": "The provider's name, such as cetelem or universo.",
+                "type": "string"
+            },
+            "account": {
+                "description": "The account or contract label, with numbers masked to their last 4 digits.",
+                "type": "string"
+            },
+            "date": {
+                "description": "The date the provider shows for the movement, in Europe/Lisbon.",
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "description": {
+                "description": "Who the movement was with.",
+                "type": "string"
+            },
+            "details": {
+                "description": "The provider's extra text, or null when it has none.",
+                "type": ["string", "null"]
+            },
+            "amount": {
+                "description": "A decimal string with two decimals; negative means money out.",
+                "type": "string",
+                "pattern": "^-?\\d+\\.\\d{2}$"
+            },
+            "currency": {
+                "description": "An ISO 4217 currency code.",
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+            },
+            "settled": {
+                "description": "False for pending or authorised-only movements.",
+                "type": "boolean"
+            },
+            "id": {
+                "description": "The provider's own movement ID, or null when it has none.",
+                "type": ["string", "null"]
+            }
+        }
+    }
+}

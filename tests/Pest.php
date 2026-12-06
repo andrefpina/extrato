@@ -1,5 +1,11 @@
 <?php
 
+use App\Cards\Credentials;
+use App\Cards\DateRange;
+use App\Cards\Movement;
+use App\Cards\ProviderRegistry;
+use App\Cards\State\NullStateStore;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -16,3 +22,31 @@ use Tests\TestCase;
 uses(TestCase::class)
     ->beforeEach(fn () => Http::preventStrayRequests())
     ->in('Feature', 'Unit');
+
+/*
+|--------------------------------------------------------------------------
+| Functions
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * The demo's movements over 2026-11-06..2026-12-06, with today frozen at
+ * 2026-12-06: both accounts, in the order accounts() lists them.
+ *
+ * @return list<Movement>
+ */
+function demoMovements(): array
+{
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-06 12:00', 'Europe/Lisbon'));
+
+    $demo = app(ProviderRegistry::class)->make('demo', new NullStateStore);
+    $session = $demo->completeLogin(Credentials::none(), $demo->login(Credentials::none()), '123456');
+    $range = new DateRange(CarbonImmutable::parse('2026-11-06', 'Europe/Lisbon'), CarbonImmutable::parse('2026-12-06', 'Europe/Lisbon'));
+    $movements = [];
+
+    foreach ($demo->accounts($session) as $account) {
+        array_push($movements, ...$demo->movements($session, $account, $range)->movements);
+    }
+
+    return $movements;
+}

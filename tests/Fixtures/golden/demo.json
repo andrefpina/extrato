@@ -1,0 +1,57 @@
+[
+    {
+        "provider": "demo",
+        "account": "Demo credit …4321",
+        "date": "2026-12-06",
+        "description": "Pending: Farmácia",
+        "details": "Health",
+        "amount": "-12.00",
+        "currency": "EUR",
+        "settled": false,
+        "id": "demo-4"
+    },
+    {
+        "provider": "demo",
+        "account": "Demo credit …4321",
+        "date": "2026-12-05",
+        "description": "Café Central",
+        "details": "Restaurants",
+        "amount": "-3.40",
+        "currency": "EUR",
+        "settled": true,
+        "id": "demo-1"
+    },
+    {
+        "provider": "demo",
+        "account": "Demo credit …4321",
+        "date": "2026-12-03",
+        "description": "Livraria \"Bertrand\", Lisboa",
+        "details": null,
+        "amount": "-24.90",
+        "currency": "EUR",
+        "settled": true,
+        "id": "demo-2"
+    },
+    {
+        "provider": "demo",
+        "account": "Demo credit …4321",
+        "date": "2026-11-26",
+        "description": "Supermercado | Loja 12",
+        "details": "Groceries",
+        "amount": "-1234.56",
+        "currency": "EUR",
+        "settled": true,
+        "id": "demo-3"
+    },
+    {
+        "provider": "demo",
+        "account": "Demo debit …8765",
+        "date": "2026-12-01",
+        "description": "Transferência recebida",
+        "details": "Ref:\tsalary\nDecember",
+        "amount": "1500.00",
+        "currency": "EUR",
+        "settled": true,
+        "id": "demo-5"
+    }
+]
