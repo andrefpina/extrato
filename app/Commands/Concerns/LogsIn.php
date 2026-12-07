@@ -2,6 +2,7 @@
 
 namespace App\Commands\Concerns;
 
+use App\Cards\CodePolicy;
 use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Credentials;
@@ -15,7 +16,6 @@ use App\Cards\State\FileStateStore;
 use App\Cards\State\NullStateStore;
 use App\Cli\Terminal;
 use App\Commands\MissingInput;
-use InvalidArgumentException;
 use Laravel\Prompts\Prompt;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -34,8 +34,8 @@ use function Laravel\Prompts\text;
 trait LogsIn
 {
     /**
-     * The info of the provider the command names. Call it before
-     * stateStore(), so a bad name makes no folder.
+     * The info of the provider the command names, which stateStore() needs,
+     * so a bad name makes no folder.
      *
      * @throws UnknownProvider when no provider goes by that name
      */
@@ -46,13 +46,18 @@ trait LogsIn
 
     /**
      * A folder from --state-dir, or else EXTRATO_STATE_DIR; with neither,
-     * nothing is kept between runs. A missing folder is made. Call it
-     * before logIn(): a folder that can't be made or written to is bad
-     * usage, found before a code is typed rather than after.
+     * nothing is kept between runs. Only a provider that asks for a code
+     * until the device is remembered keeps state: any other gets nothing,
+     * and its folder is never looked at.
      *
-     * @throws InvalidArgumentException when the folder can't be made or written to
+     * A missing folder is made. One that can't be made or written to only
+     * means the device can't be remembered there, so it doesn't stop the
+     * run: a token already in it is still read, when it can be, and a
+     * warning on standard error says so before a code is asked for. A token
+     * that can't be read counts as none, with a warning. The provider deals
+     * with a write that fails all the same.
      */
-    protected function stateStore(): StateStore
+    protected function stateStore(ProviderInfo $info): StateStore
     {
         $directory = $this->option('state-dir');
 
@@ -60,18 +65,20 @@ trait LogsIn
             $directory = $this->environment('EXTRATO_STATE_DIR');
         }
 
-        if ($directory === null) {
+        if ($directory === null || $info->code !== CodePolicy::UntilDeviceRemembered) {
             return new NullStateStore;
         }
 
         try {
-            $store = new FileStateStore($directory);
-        } catch (StateNotSaved $e) {
-            throw new InvalidArgumentException($e->getMessage(), previous: $e);
+            $store = new FileStateStore($directory, fn (string $message) => $this->note("Warning: {$info->label}: the device counts as not remembered. {$message}"));
+        } catch (StateNotSaved) {
+            $this->note("Warning: {$info->label}: the device cannot be remembered in {$directory}, as it can't be created.");
+
+            return new NullStateStore;
         }
 
         if (! is_writable($directory)) {
-            throw new InvalidArgumentException(sprintf('Could not write to the state folder %s.', $directory));
+            $this->note("Warning: {$info->label}: the device cannot be remembered in {$directory}, as it can't be written to.");
         }
 
         return $store;

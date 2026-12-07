@@ -8,7 +8,7 @@ The first release.
 
 ### Added
 
-- `export`: the movements of a date range as JSON, CSV, TSV or Markdown, to standard output or to a file with `--output`. Options for the range (`--from`, `--to`, both days included, in Lisbon time), one card or account (`--account`) and the format (`--format`, CSV by default).
+- `export`: the movements of a date range as JSON, CSV, TSV or Markdown, to standard output or to a file with `--output` (or `-o`). Options for the range (`--from`, `--to`, both days included, in Lisbon time), one card or account (`--account`) and the format (`--format`, CSV by default).
 - `accounts`: the cards or accounts a login can see, for use with `--account`.
 - `providers`: each provider, when it asks for a code, how far back it goes and the environment variables it reads.
 - Providers: Coverflex (meal pocket), Universo (89 days of history), Cetelem (stops with a message when the password has expired) and Unibanco (no code; read from HTML). Also a demo provider, with a public code, to try extrato without a card.

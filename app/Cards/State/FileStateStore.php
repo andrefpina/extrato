@@ -4,6 +4,7 @@ namespace App\Cards\State;
 
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\StateNotSaved;
+use Closure;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -13,9 +14,11 @@ use RuntimeException;
 final readonly class FileStateStore implements StateStore
 {
     /**
+     * @param  (Closure(string): void)|null  $onUnreadable  told, with a message naming the key and the folder, when a value can't be read
+     *
      * @throws StateNotSaved when the folder is missing and can't be made
      */
-    public function __construct(private string $directory)
+    public function __construct(private string $directory, private ?Closure $onUnreadable = null)
     {
         if (is_dir($directory)) {
             return;
@@ -27,6 +30,9 @@ final readonly class FileStateStore implements StateStore
         }
     }
 
+    /**
+     * A value that can't be read counts as none, and $onUnreadable is told.
+     */
     public function get(string $key): ?string
     {
         $path = $this->path($key);
@@ -35,10 +41,15 @@ final readonly class FileStateStore implements StateStore
             return null;
         }
 
-        $value = file_get_contents($path);
+        // @ because $onUnreadable is told, with the key and the folder.
+        $value = @file_get_contents($path);
 
         if ($value === false) {
-            throw new RuntimeException(sprintf('Could not read %s.', $path));
+            if ($this->onUnreadable !== null) {
+                ($this->onUnreadable)(sprintf('Could not read %s from the state folder %s.', $key, $this->directory));
+            }
+
+            return null;
         }
 
         return $value;
@@ -50,35 +61,43 @@ final readonly class FileStateStore implements StateStore
     public function put(string $key, #[\SensitiveParameter] string $value): void
     {
         $path = $this->path($key);
+        $temporary = $this->directory.DIRECTORY_SEPARATOR.'.'.$key.'.'.bin2hex(random_bytes(8));
 
-        // tempnam() creates the file with mode 0600, so the value is never
-        // in a file anyone else can open, even for a moment. The rename
-        // then replaces the old file whole, mode included.
-        //
-        // When it can't create the file in the folder, tempnam() creates it
-        // in the system's temporary folder instead, with a notice. The
-        // notice is silenced, as the exception says as much, and such a file
-        // is refused before the value goes in. tempnam() gives the folder's
-        // real path, hence realpath().
-        $temporary = @tempnam($this->directory, ".{$key}.");
+        // A new file in the folder itself, or none: 'x' never opens a file
+        // that is already there, and nothing falls back to another folder.
+        // It is created under a umask of 0077, then made 0600 before the
+        // value goes in, as a default ACL on the folder would override the
+        // umask. So the value is never in a file anyone else can open, even
+        // for a moment. The rename then replaces the old file whole, mode
+        // included. @ because the exception says as much, naming the folder.
+        $umask = umask(0077);
 
-        if ($temporary === false) {
+        try {
+            $handle = @fopen($temporary, 'x');
+        } finally {
+            umask($umask);
+        }
+
+        if ($handle === false) {
             throw $this->notSaved($key);
         }
 
-        try {
-            if (
-                dirname($temporary) !== realpath($this->directory)
-                || @file_put_contents($temporary, $value) === false
-                || ! @rename($temporary, $path)
-            ) {
-                throw $this->notSaved($key);
-            }
-        } finally {
-            if (is_file($temporary)) {
-                unlink($temporary);
-            }
+        if (! @chmod($temporary, 0600)) {
+            @fclose($handle);
+            @unlink($temporary);
+
+            throw $this->notSaved($key);
         }
+
+        $written = @fwrite($handle, $value) === strlen($value);
+
+        if (@fclose($handle) && $written && @rename($temporary, $path)) {
+            return;
+        }
+
+        @unlink($temporary);
+
+        throw $this->notSaved($key);
     }
 
     public function forget(string $key): void

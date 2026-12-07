@@ -4,6 +4,7 @@ use App\Cards\Exceptions\StateNotSaved;
 use App\Cards\State\FileStateStore;
 use App\Cards\State\NullStateStore;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Process\Process;
 
 beforeEach(function () {
     $this->parent = sys_get_temp_dir().'/extrato-state-'.bin2hex(random_bytes(6));
@@ -29,6 +30,24 @@ it('reads values another store wrote to the same folder', function () {
     expect((new FileStateStore($this->dir))->get('coverflex.user_agent_token'))->toBe('tok');
 });
 
+it('counts a value it cannot read as none, and says so, naming the key and the folder but never the value', function () {
+    $said = [];
+    $store = new FileStateStore($this->dir, onUnreadable: function (string $message) use (&$said): void {
+        $said[] = $message;
+    });
+    unreadableFile("{$this->dir}/coverflex.user_agent_token", 'device-token-1');
+
+    expect($store->get('coverflex.user_agent_token'))->toBeNull()
+        ->and($said)->toBe(["Could not read coverflex.user_agent_token from the state folder {$this->dir}."]);
+});
+
+it('counts a value it cannot read as none with no one to tell', function () {
+    $store = new FileStateStore($this->dir);
+    unreadableFile("{$this->dir}/coverflex.user_agent_token", 'device-token-1');
+
+    expect($store->get('coverflex.user_agent_token'))->toBeNull();
+});
+
 it('has nothing under a key it never kept', function () {
     expect((new FileStateStore($this->dir))->get('coverflex.user_agent_token'))->toBeNull();
 });
@@ -42,10 +61,27 @@ it('replaces the value under a key', function () {
     expect($store->get('coverflex.user_agent_token'))->toBe('new');
 });
 
-it('writes each value readable by its owner only', function () {
+it('writes each value readable by its owner only, whatever the umask, and leaves the umask as it was', function () {
     $store = new FileStateStore($this->dir);
+    $umask = umask(0);
+
+    try {
+        $store->put('coverflex.user_agent_token', 'tok');
+        $after = umask();
+    } finally {
+        umask($umask);
+    }
+
+    expect(fileperms("{$this->dir}/coverflex.user_agent_token") & 0777)->toBe(0600)
+        ->and($after)->toBe(0);
+});
+
+it('writes each value readable by its owner only, even when a default ACL on its folder would widen it', function () {
+    $store = new FileStateStore($this->dir);
+    wideningDefaultAcl($this->dir);
 
     $store->put('coverflex.user_agent_token', 'tok');
+    clearstatcache();
 
     expect(fileperms("{$this->dir}/coverflex.user_agent_token") & 0777)->toBe(0600);
 });
@@ -98,14 +134,38 @@ it('refuses a value it cannot write to its folder, naming the folder but never t
     expect(scandir($this->dir))->toBe(['.', '..']);
 });
 
-it('never puts a value in the system temporary folder when its own folder is read-only', function () {
-    // tempnam() falls back to the system temporary folder when it can't
-    // create the file where it is asked to.
-    $store = new FileStateStore(readOnlyFolder($this->dir));
-    $pattern = sys_get_temp_dir().'/.read-only-probe.*';
+it('never creates a file in the system temporary folder, even for a moment, when its own folder is read-only', function () {
+    // PHP's tempnam() falls back to the system temporary folder when it
+    // can't create the file where it is asked to. A file created there,
+    // even one removed at once, changes the folder's modification time,
+    // so the store runs in its own process, with a system temporary folder
+    // of its own whose time is set an hour back.
+    $folder = readOnlyFolder($this->dir);
+    $systemTemporary = "{$this->parent}/system-temporary";
+    mkdir($systemTemporary);
+    touch($systemTemporary, time() - 3600);
+    clearstatcache();
+    $before = filemtime($systemTemporary);
 
-    expect(fn () => $store->put('read-only-probe', 'tok'))->toThrow(StateNotSaved::class)
-        ->and(glob($pattern))->toBe([]);
+    $process = new Process([
+        PHP_BINARY, '-d', "sys_temp_dir={$systemTemporary}", '-r',
+        sprintf(<<<'PHP'
+            require %s;
+            try {
+                (new App\Cards\State\FileStateStore(%s))->put('coverflex.user_agent_token', 'tok');
+                echo 'saved';
+            } catch (App\Cards\Exceptions\StateNotSaved) {
+                echo 'not saved';
+            }
+            PHP, var_export(base_path('vendor/autoload.php'), true), var_export($folder, true)),
+    ]);
+    $process->run();
+    clearstatcache();
+
+    expect($process->getOutput())->toBe('not saved', $process->getErrorOutput())
+        ->and(filemtime($systemTemporary))->toBe($before)
+        ->and(scandir($systemTemporary))->toBe(['.', '..'])
+        ->and(scandir($folder))->toBe(['.', '..']);
 });
 
 it('refuses a folder it cannot create, naming it', function () {

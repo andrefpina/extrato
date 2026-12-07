@@ -95,10 +95,10 @@ The `Session` has no array form, and doesn't need one. It holds a token, or Unib
 
 ## State between runs
 
-[`StateStore`](../app/Cards/Contracts/StateStore.php) is a small key-value interface: `get`, `put` and `forget`. The registry hands one to every provider, and only Coverflex uses it, for its remembered-device token.
+[`StateStore`](../app/Cards/Contracts/StateStore.php) is a small key-value interface: `get`, `put` and `forget`. The registry hands one to every provider, and only Coverflex uses it, for its remembered-device token. So the commands give a `FileStateStore` only to a provider that asks for a code until the device is remembered, which is Coverflex, and a `NullStateStore` to every other one, without looking at the folder.
 
 - [`NullStateStore`](../app/Cards/State/NullStateStore.php) keeps nothing. It's the default.
-- [`FileStateStore`](../app/Cards/State/FileStateStore.php) keeps one file per key, in the folder given by `--state-dir` or `EXTRATO_STATE_DIR`. It creates a missing folder with mode `0700`. It writes each value to a temporary file that is `0600` from the start, then renames it over the old one. The temporary file is always in that folder: when PHP would put it in the system's temporary folder instead, the store refuses. When it can't create its folder or write a value, it throws `StateNotSaved`.
+- [`FileStateStore`](../app/Cards/State/FileStateStore.php) keeps one file per key, in the folder given by `--state-dir` or `EXTRATO_STATE_DIR`. It creates a missing folder with mode `0700`. It writes each value to a new temporary file that it creates in that folder and makes `0600` before the value goes in, so neither the umask nor a default ACL on the folder can widen it, then renames it over the old one. The temporary file is always in that folder: when the store can't create it there, it creates none anywhere else. When it can't create its folder or write a value, it throws `StateNotSaved`. A value it can't read counts as none, and it tells a callback, which the commands give it to warn on standard error, naming the key and the folder.
 
 Another program could back the interface with its own cache.
 
@@ -109,7 +109,7 @@ The core throws its own exceptions, each with a message written in the code that
 - `LoginFailed`: the provider refused the login, usually the username or password. `CodeRejected` and `PasswordExpired` extend it.
 - `ProviderResponseChanged`: the provider answered in a shape extrato doesn't know. This is usually how a site change shows up.
 - `UnknownProvider`: no provider has that name.
-- `StateNotSaved`: the state store couldn't create its folder or write a value. Its message names the folder, never the value. Coverflex catches it, because its device token only spares the next run a code: the login goes on, and the session warns that the device wasn't remembered.
+- `StateNotSaved`: the state store couldn't create its folder or write a value. Its message names the folder, never the value. The commands catch it when the folder can't be created, and Coverflex when a value can't be written, because its device token only spares the next run a code: the run goes on, with a warning that the device can't be, or wasn't, remembered.
 
 The commands turn every error into one line on standard error. They print the message of the exceptions above, and of their own `MissingInput`. For an HTTP error they print only the status, as in `Universo answered HTTP 500.`, because Laravel's `RequestException` message includes the response body. When the provider can't be reached, they print `Could not reach <provider>.` (such as `Could not reach Cetelem.`) instead of the connection error, whose message holds the URL. For anything else they print only the exception's class. Under `-v`, an unexpected error also prints its trace, with each frame's file, line and function, but never its arguments. Every string parameter that carries a password, a code or a token is marked `#[\SensitiveParameter]`, so PHP hides it in its own traces too. PHP never prints an object's contents in a trace, so a `Credentials` or `Session` argument is safe there as well.
 
@@ -117,13 +117,13 @@ The commands turn every error into one line on standard error. They print the me
 |---|---|
 | `0` | Success, including an export with no movements |
 | `1` | The provider or the login failed, a credential or a code is needed and there is no terminal, or the `--output` file can't be written |
-| `2` | Bad usage: a missing provider, an unknown provider, option, format or locale, a bad date, `--from` after `--to`, an `--output` folder that doesn't exist or can't be written to, a state folder that can't be created or written to, or `--account` matching no account or more than one |
+| `2` | Bad usage: a missing provider, an unknown provider, option, format or locale, a bad date, `--from` after `--to`, an `--output` folder that doesn't exist or can't be written to, or `--account` matching no account or more than one |
 
 ## The command line
 
 - [`LogsIn`](../app/Commands/Concerns/LogsIn.php) is the login above. It reads `<PROVIDER>_USERNAME` and `<PROVIDER>_PASSWORD`, prompts for what's missing, and asks for the code at a hidden prompt. Laravel Prompts writes to standard error, so standard output carries only data. Only the demo also reads a code from `EXTRATO_DEMO_CODE`.
 - [`SummarisesErrors`](../app/Commands/Concerns/SummarisesErrors.php) is the one-line summary above.
-- [`ExportCommand`](../app/Commands/ExportCommand.php) checks usage before it logs in or creates a folder. That includes the folders it will write to: the `--output` folder must exist and be writable, and the state folder must be writable or creatable, so a bad mount stops the run before a code is typed. It writes `--output` to a temporary file in the same folder, `0600` from the start, and renames it over the target only once everything has succeeded.
+- [`ExportCommand`](../app/Commands/ExportCommand.php) checks usage before it logs in or creates a folder. That includes the folder it will write `--output` to, which must exist and be writable, so a bad mount stops the run before a code is typed. A state folder it can't create or write to doesn't stop the run: for Coverflex, a warning before login says that the device can't be remembered there, and a token already in it is still read, but only when the user extrato runs as can read the folder; otherwise every run asks for a code. It writes `--output` to a temporary file in the same folder, made `0600` before anything goes in, so neither the umask nor a default ACL on the folder can widen it, and renames it over the target only once everything has succeeded.
 
 ## Adding a provider
 

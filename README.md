@@ -74,7 +74,7 @@ When a variable is missing, extrato asks for it, and hides the password as you t
 | `--to=YYYY-MM-DD` | The last day. Default: today in Lisbon. Both days are included |
 | `--account=…` | Only this card or account: its last 4 digits, or its full label as `accounts` lists it |
 | `--format=…` | `json`, `csv`, `tsv` or `markdown`. Default: `csv` |
-| `--output=FILE` | Write to this file instead of standard output |
+| `--output=FILE` (or `-o FILE`) | Write to this file instead of standard output |
 | `--locale=…` | Write numbers as this locale does, such as `pt-PT`. See [Numbers for your locale](#numbers-for-your-locale) |
 | `--state-dir=DIR` | Keep the Coverflex device token here. See [Remembering Coverflex](#remembering-coverflex) |
 
@@ -93,12 +93,12 @@ Standard output carries only data: the movements, or the accounts. Prompts, warn
 
 ### Saving to a file with Docker
 
-Under `docker run -t`, Docker sends standard error to standard output and adds a carriage return to every line end. A `> file.csv` would then catch the prompts and warnings too. Use `--output` with a mounted folder instead:
+Under `docker run -t`, Docker sends standard error to standard output and adds a carriage return to every line end. A `> file.csv` would then catch the prompts and warnings too. Use `-o` (`--output`) with a mounted folder instead:
 
 ```bash
 docker run --rm -it -e CETELEM_USERNAME -e CETELEM_PASSWORD \
   -v "$PWD:/out" --user "$(id -u):$(id -g)" \
-  ghcr.io/andrefpina/extrato export cetelem --from 2026-11-01 --to 2026-11-30 --output /out/november.csv
+  ghcr.io/andrefpina/extrato export cetelem --from 2026-11-01 --to 2026-11-30 -o /out/november.csv
 ```
 
 `--user` runs the container as you. Without it, the container runs as uid 10001, which on Linux can't write to your folder, and extrato stops before it logs in, naming the folder.
@@ -240,7 +240,7 @@ docker run --rm -it -e COVERFLEX_USERNAME -e COVERFLEX_PASSWORD \
   ghcr.io/andrefpina/extrato export coverflex
 ```
 
-On Linux, the folder must be writable by uid 10001, the image's user. Either give it to that user with `sudo chown 10001 ~/.config/extrato`, or add `--user "$(id -u):$(id -g)"` to run the container as you. Otherwise extrato stops before it logs in, naming the folder, so you don't type a code for nothing.
+On Linux, the folder must be writable by uid 10001, the image's user. Either give it to that user with `sudo chown 10001 ~/.config/extrato`, or add `--user "$(id -u):$(id -g)"` to run the container as you. When extrato can't write to the folder, it warns before it logs in that it can't remember the device there, naming the folder, and goes on without keeping a new token. It still reads a token already in the folder, but only when the user it runs as can read the folder, as with a `:ro` mount used with `--user`; otherwise every run asks for a code.
 
 The token is written to `coverflex.user_agent_token`, readable by its owner only (`0600`). When extrato creates the folder, it makes it `0700`. Delete the file to make extrato forget the device.
 

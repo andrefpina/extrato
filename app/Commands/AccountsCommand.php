@@ -6,7 +6,6 @@ use App\Cards\Exceptions\UnknownProvider;
 use App\Cards\ProviderRegistry;
 use App\Commands\Concerns\LogsIn;
 use App\Commands\Concerns\SummarisesErrors;
-use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
@@ -35,16 +34,17 @@ final class AccountsCommand extends Command
 
     public function handle(ProviderRegistry $registry): int
     {
-        // Bad usage, a state folder that can't be written to included, ends
-        // the run before login is tried.
+        // Bad usage ends the run before login is tried, and makes no state
+        // folder.
         try {
             $info = $this->providerInfo($registry);
-            $state = $this->stateStore();
-        } catch (UnknownProvider|InvalidArgumentException $e) {
+        } catch (UnknownProvider $e) {
             $this->note($e->getMessage());
 
             return self::INVALID;
         }
+
+        $state = $this->stateStore($info);
 
         try {
             $provider = $registry->make($this->argument('provider'), $state);

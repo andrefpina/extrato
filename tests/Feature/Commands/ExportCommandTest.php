@@ -10,6 +10,7 @@ use App\Commands\MissingInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\OutputInterface;
 use Tests\Support\FakeProvider;
@@ -25,12 +26,14 @@ beforeEach(function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-06 12:00', 'Europe/Lisbon'));
 
     // A fake that sends no code, so a run reaches its accounts and
-    // movements. A test sets what they give before it runs the command,
-    // and finds the fake the last run made in $this->fake.
+    // movements. A test sets what they give, or when it sends a code,
+    // before it runs the command, and finds the fake the last run made in
+    // $this->fake.
     $this->fake = null;
+    $this->fakeCode = CodePolicy::Never;
     $this->fakeAccounts = null;
     $this->fakeMovements = null;
-    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => $this->fake = new FakeProvider($state, CodePolicy::Never, $this->fakeAccounts, $this->fakeMovements));
+    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => $this->fake = new FakeProvider($state, $this->fakeCode, $this->fakeAccounts, $this->fakeMovements));
 
     $this->dir = sys_get_temp_dir().'/extrato-export-'.bin2hex(random_bytes(4));
     mkdir($this->dir);
@@ -40,6 +43,13 @@ beforeEach(function () {
 afterEach(function () {
     unsetEnvironment();
     date_default_timezone_set($this->timezone);
+
+    // A read-only folder that holds a file can't be emptied, so each
+    // folder is made writable again first.
+    foreach (glob("{$this->dir}/*", GLOB_ONLYDIR) ?: [] as $folder) {
+        chmod($folder, 0700);
+    }
+
     (new Filesystem)->deleteDirectory($this->dir);
 });
 
@@ -72,6 +82,9 @@ it('refuses a date with anything after it, even a line break', function () {
 });
 
 it('checks usage before it makes a state folder or logs in', function (array $args) {
+    // A provider that keeps state, so only the usage check stops the folder.
+    $this->fakeCode = CodePolicy::UntilDeviceRemembered;
+
     $tester = runCommand('export', [...['provider' => 'fake', '--state-dir' => "{$this->dir}/state"], ...$args]);
 
     expect($tester->getStatusCode())->toBe(2)
@@ -227,6 +240,29 @@ it('writes --output whole, readable by its owner only, and says so on standard e
         ->and(glob("{$this->dir}/*.tmp-*"))->toBe([]);
 });
 
+it('writes --output readable by its owner only, even when a default ACL on its folder would widen it', function () {
+    wideningDefaultAcl($this->dir);
+    $path = "{$this->dir}/movements.csv";
+
+    $tester = runCommand('export', ['provider' => 'demo', '--output' => $path]);
+    clearstatcache();
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and(file_get_contents($path))->toBe(file_get_contents(base_path('tests/Fixtures/golden/demo.csv')))
+        ->and(fileperms($path) & 0777)->toBe(0600);
+});
+
+it('writes the file -o names, as --output does', function () {
+    $path = "{$this->dir}/movements.csv";
+
+    $tester = runCommand('export', ['provider' => 'demo', '-o' => $path]);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Wrote 5 movements to {$path}\n")
+        ->and(file_get_contents($path))->toBe(file_get_contents(base_path('tests/Fixtures/golden/demo.csv')));
+});
+
 it('counts a single movement as one', function () {
     $tester = runCommand('export', ['provider' => 'demo', '--account' => '8765', '--output' => "{$this->dir}/debit.csv"]);
 
@@ -259,6 +295,8 @@ it('fails with one line, and leaves no temporary file, when it cannot write --ou
 });
 
 it('stops before login, and makes no state folder, when the --output folder does not exist', function () {
+    $this->fakeCode = CodePolicy::UntilDeviceRemembered;
+
     $tester = runCommand('export', ['provider' => 'fake', '--output' => "{$this->dir}/missing/movements.csv", '--state-dir' => "{$this->dir}/state"]);
 
     expect($tester->getStatusCode())->toBe(2)
@@ -279,28 +317,117 @@ it('stops before login when it cannot write to the --output folder', function ()
         ->and($this->fake?->credentials)->toBeNull();
 });
 
-it('stops before login, naming the state folder, when it cannot write to it', function () {
-    $folder = readOnlyFolder("{$this->dir}/state");
+it('makes no state folder for a provider that keeps no state', function () {
+    $tester = runCommand('export', ['provider' => 'demo', '--state-dir' => "{$this->dir}/state"]);
 
-    $tester = runCommand('export', ['provider' => 'fake', '--state-dir' => $folder]);
-
-    expect($tester->getStatusCode())->toBe(2)
-        ->and($tester->getDisplay())->toBe('')
-        ->and($tester->getErrorOutput())->toBe("Could not write to the state folder {$folder}.\n")
-        ->and($this->fake?->credentials)->toBeNull();
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getErrorOutput())->toBe('')
+        ->and("{$this->dir}/state")->not->toBeDirectory();
 });
 
-it('stops before login, naming the state folder, when it cannot create it', function () {
-    putenv("EXTRATO_STATE_DIR={$this->dir}/read-only/state");
-    readOnlyFolder("{$this->dir}/read-only");
+it('exports from a provider that keeps no state, whatever the state folder', function (string $folder) {
+    putenv("EXTRATO_STATE_DIR={$folder}");
 
-    $tester = runCommand('export', ['provider' => 'fake']);
+    $tester = runCommand('export', ['provider' => 'demo']);
 
-    expect($tester->getStatusCode())->toBe(2)
-        ->and($tester->getDisplay())->toBe('')
-        ->and($tester->getErrorOutput())->toBe("Could not create the state folder {$this->dir}/read-only/state.\n")
-        ->and($this->fake?->credentials)->toBeNull();
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe(file_get_contents(base_path('tests/Fixtures/golden/demo.csv')))
+        ->and($tester->getErrorOutput())->toBe('');
+})->with([
+    'one it cannot write to' => fn () => readOnlyFolder("{$this->dir}/state"),
+    'one it cannot create' => fn () => readOnlyFolder("{$this->dir}/read-only").'/state',
+]);
+
+/**
+ * Fakes Coverflex for a login that remembers the device: a code is asked
+ * for unless the login sends a device token, and the meal pocket has one
+ * movement, a debit of 8.50 on 2026-12-02.
+ */
+function fakeCoverflex(): void
+{
+    $api = 'https://menhir-api.coverflex.com/api';
+
+    Http::fake([
+        "{$api}/employee/sessions" => fn (Request $request) => isset($request->data()['user_agent_token']) || isset($request->data()['otp'])
+            ? Http::response(['token' => 'jwt-login'], 200)
+            : Http::response(['otp_channel' => 'sms'], 202),
+        "{$api}/employee/sessions/trust-user-agent" => Http::response(['token' => 'jwt-trusted', 'user_agent_token' => 'device-token-2'], 200),
+        "{$api}/employee/pockets" => Http::response(['pockets' => [['id' => 'pocket-meal', 'type' => 'meal']]], 200),
+        "{$api}/employee/movements*" => Http::response(['movements' => ['list' => [[
+            'id' => 'coverflex-1',
+            'executed_at' => '2026-12-02T12:00:00Z',
+            'status' => 'confirmed',
+            'pocket_id' => 'pocket-meal',
+            'amount' => ['amount' => 850, 'currency' => 'EUR'],
+            'is_debit' => true,
+            'merchant_name' => 'Cantina',
+            'subcategory' => 'meal',
+        ]]]], 200),
+    ]);
+}
+
+it('logs in to Coverflex without a code with the device token in a state folder it cannot write to', function () {
+    putenv('COVERFLEX_USERNAME=user@example.com');
+    putenv('COVERFLEX_PASSWORD=secret');
+    $folder = readOnlyFolder("{$this->dir}/state", ['coverflex.user_agent_token' => 'device-token-1']);
+    fakeCoverflex();
+
+    // No terminal, so a code asked for would end the run.
+    $tester = runCommand('export', ['provider' => 'coverflex', '--state-dir' => $folder, '--from' => '2026-12-01']);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe(CSV_HEADER."coverflex,Meal,2026-12-02,Cantina,meal,-8.50,EUR,true,coverflex-1\r\n")
+        ->and($tester->getErrorOutput())->toBe("Warning: Coverflex: the device cannot be remembered in {$folder}, as it can't be written to.\n")
+        ->and(file_get_contents("{$folder}/coverflex.user_agent_token"))->toBe('device-token-1');
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://menhir-api.coverflex.com/api/employee/sessions'
+        && $request->data() === ['email' => 'user@example.com', 'password' => 'secret', 'user_agent_token' => 'device-token-1']);
 });
+
+it('asks for a Coverflex code, with one warning naming the key and the folder, when it cannot read the device token', function () {
+    putenv('COVERFLEX_USERNAME=user@example.com');
+    putenv('COVERFLEX_PASSWORD=secret');
+    mkdir("{$this->dir}/state", 0700);
+    unreadableFile("{$this->dir}/state/coverflex.user_agent_token", 'device-token-1');
+    fakeCoverflex();
+
+    // No terminal, so the code Coverflex asks for ends the run.
+    $tester = runCommand('export', ['provider' => 'coverflex', '--state-dir' => "{$this->dir}/state", '--from' => '2026-12-01']);
+
+    expect($tester->getStatusCode())->toBe(1)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe(
+            "Warning: Coverflex: the device counts as not remembered. Could not read coverflex.user_agent_token from the state folder {$this->dir}/state.\n"
+            ."Coverflex: Coverflex sent a code; run with a terminal (docker run -it …) to type it.\n",
+        );
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://menhir-api.coverflex.com/api/employee/sessions'
+        && $request->data() === ['email' => 'user@example.com', 'password' => 'secret']);
+});
+
+it('warns before Coverflex asks for a code, and still exports, when it cannot keep the device in the state folder', function (string $folder, string $reason, bool $triesToWrite) {
+    putenv('COVERFLEX_USERNAME=user@example.com');
+    putenv('COVERFLEX_PASSWORD=secret');
+    terminal(true);
+    fakeCoverflex();
+
+    $command = $this->artisan('export', ['provider' => 'coverflex', '--state-dir' => $folder, '--from' => '2026-12-01'])
+        ->expectsOutputToContain("Warning: Coverflex: the device cannot be remembered in {$folder}, as it {$reason}.")
+        ->expectsQuestion('Code for Coverflex', '123456')
+        ->expectsOutputToContain('coverflex,Meal,2026-12-02,Cantina,meal,-8.50,EUR,true,coverflex-1')
+        ->assertExitCode(0);
+
+    // A folder that exists is still written to, and Coverflex warns when
+    // the write fails; one that couldn't be made is not.
+    $afterLogin = "Warning: Coverflex: the device could not be remembered, so the next run asks for a code again. Could not write coverflex.user_agent_token to the state folder {$folder}.";
+    $triesToWrite ? $command->expectsOutputToContain($afterLogin) : $command->doesntExpectOutputToContain($afterLogin);
+    $command->run();
+
+    expect(is_dir($folder) ? scandir($folder) : [])->not->toContain('coverflex.user_agent_token');
+})->with([
+    'one it cannot write to' => [fn () => readOnlyFolder("{$this->dir}/state"), "can't be written to", true],
+    'one it cannot create' => [fn () => readOnlyFolder("{$this->dir}/read-only").'/state', "can't be created", false],
+]);
 
 it('never shows a response body or the password when a provider answers with an error', function (int $verbosity) {
     putenv('FAKE_PASSWORD=S3cret!');

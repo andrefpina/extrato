@@ -40,6 +40,8 @@ Every test runs with `Http::preventStrayRequests()`, so a request that isn't fak
 
 The provider goes in `app/Cards/Providers/<Name>/` and implements [`Provider`](../app/Cards/Contracts/Provider.php). Services that make the HTTP calls extend [`ProviderClient`](../app/Cards/Providers/ProviderClient.php), which sets the base URL, JSON and timeouts. [architecture.md](architecture.md) explains the contract.
 
+Only a provider whose code policy is `CodePolicy::UntilDeviceRemembered` gets the state folder, as a `FileStateStore`; every other provider gets a `NullStateStore`, which keeps nothing.
+
 Write each test before the code that makes it pass. The existing providers' tests cover these cases where they apply, and a new provider needs them too:
 
 - `info()` gives the right code policy and history limit.

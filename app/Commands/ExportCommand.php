@@ -34,7 +34,7 @@ final class ExportCommand extends Command
         {--to= : The last day, YYYY-MM-DD (default: today in Lisbon)}
         {--account= : Only this card or account: its last 4 digits, or its full label as "accounts" lists it}
         {--format=csv : json, csv, tsv or markdown}
-        {--output= : A file to write instead of standard output}
+        {--o|output= : A file to write instead of standard output}
         {--locale= : Write numbers as this locale does, for example pt-PT (also EXTRATO_LOCALE)}
         {--state-dir= : A folder for state kept between runs (also EXTRATO_STATE_DIR)}';
 
@@ -51,26 +51,27 @@ final class ExportCommand extends Command
           <info>extrato export demo</info>
 
         Cetelem's movements in November, as a CSV file for Excel in Portugal:
-          <info>extrato export cetelem --from=2026-11-01 --to=2026-11-30 --locale=pt-PT --output=november.csv</info>
+          <info>extrato export cetelem --from=2026-11-01 --to=2026-11-30 --locale=pt-PT -o november.csv</info>
         HELP;
 
     public function handle(ProviderRegistry $registry): int
     {
-        // Bad usage, a folder that can't be written to included, ends the
-        // run before login is tried. The state folder comes last, as it is
-        // made when missing: any other bad usage makes no folder.
+        // Bad usage, an --output folder that can't be written to included,
+        // ends the run before login is tried. The state folder comes after,
+        // as it is made when missing: bad usage makes no folder.
         // A bare --format gives null rather than the default, hence ?? 'csv'.
         try {
             $info = $this->providerInfo($registry);
             $formatter = Formats::make($this->option('format') ?? 'csv', $this->numberStyle());
             $range = $this->range();
             $this->checkOutputFolder();
-            $state = $this->stateStore();
         } catch (UnknownProvider|InvalidArgumentException $e) {
             $this->note($e->getMessage());
 
             return self::INVALID;
         }
+
+        $state = $this->stateStore($info);
 
         try {
             $provider = $registry->make($this->argument('provider'), $state);
@@ -267,13 +268,22 @@ final class ExportCommand extends Command
     {
         $temporary = sprintf('%s.tmp-%s', $path, bin2hex(random_bytes(6)));
 
-        // Created with mode 0600, so no one else can open it, even before
-        // anything is in it; the rename keeps the mode.
+        // Created under a umask of 0077, then made 0600 before anything is
+        // in it, as a default ACL on the folder would override the umask.
+        // So no one else can open it, even before anything is in it; the
+        // rename keeps the mode.
         $umask = umask(0077);
         $handle = @fopen($temporary, 'x');
         umask($umask);
 
         if ($handle === false) {
+            return false;
+        }
+
+        if (! @chmod($temporary, 0600)) {
+            @fclose($handle);
+            @unlink($temporary);
+
             return false;
         }
 

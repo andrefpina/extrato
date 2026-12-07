@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Prompts\Prompt;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /*
@@ -96,13 +97,20 @@ function terminal(bool $interactive): void
 }
 
 /**
- * Makes an empty folder its owner can read but not write to, and returns
- * its path. Skips the test when the folder is writable all the same, as
- * every folder is to root.
+ * Makes a folder its owner can read but not write to, empty or holding
+ * $files, and returns its path. Skips the test when the folder is writable
+ * all the same, as every folder is to root.
+ *
+ * @param  array<string, string>  $files  the content of each file, by name
  */
-function readOnlyFolder(string $path): string
+function readOnlyFolder(string $path, array $files = []): string
 {
     mkdir($path, 0700, true);
+
+    foreach ($files as $name => $content) {
+        file_put_contents("{$path}/{$name}", $content);
+    }
+
     chmod($path, 0500);
     clearstatcache();
 
@@ -114,12 +122,54 @@ function readOnlyFolder(string $path): string
 }
 
 /**
+ * Writes $content to a file its owner can't read, and returns its path.
+ * Skips the test when the file is readable all the same, as every file is
+ * to root.
+ */
+function unreadableFile(string $path, string $content): string
+{
+    file_put_contents($path, $content);
+    chmod($path, 0200);
+    clearstatcache();
+
+    if (is_readable($path)) {
+        test()->markTestSkipped('This user can read a file it may not read.');
+    }
+
+    return $path;
+}
+
+/**
+ * Gives $folder a default ACL that lets anyone read and write the files
+ * made in it, so the umask counts for nothing there. Skips the test when
+ * setfacl is not installed, or the filesystem has no POSIX ACLs.
+ */
+function wideningDefaultAcl(string $folder): void
+{
+    $acl = new Process(['setfacl', '-d', '-m', 'u::rw,g::rw,o::rw', $folder]);
+    $acl->run();
+
+    // A file made under a umask of 0077 comes out as open as the ACL says.
+    $probe = "{$folder}/.acl-probe";
+    $umask = umask(0077);
+    touch($probe);
+    umask($umask);
+    clearstatcache();
+    $widened = (fileperms($probe) & 0077) !== 0;
+    unlink($probe);
+
+    if (! $acl->isSuccessful() || ! $widened) {
+        test()->markTestSkipped('setfacl is not installed, or this filesystem has no POSIX ACLs.');
+    }
+}
+
+/**
  * Unsets the environment variables the commands read, so a test neither
  * inherits them from the shell nor leaves them to the next test.
  */
 function unsetEnvironment(): void
 {
-    foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'EXTRATO_LOCALE', 'FAKE_USERNAME', 'FAKE_PASSWORD'] as $name) {
+    foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'EXTRATO_LOCALE', 'FAKE_USERNAME', 'FAKE_PASSWORD', 'COVERFLEX_USERNAME', 'COVERFLEX_PASSWORD'] as $name) {
         putenv($name);
     }
 }

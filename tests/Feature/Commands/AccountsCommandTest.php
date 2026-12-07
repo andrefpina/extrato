@@ -71,18 +71,20 @@ it('lists the accounts under -q too', function () {
         ->and($tester->getDisplay())->toBe("Demo credit …4321\nDemo debit …8765\n");
 });
 
-it('stops before login, naming the state folder, when it cannot write to it', function () {
-    putenv('FAKE_USERNAME=fake-user');
-    putenv('FAKE_PASSWORD=fake-password');
-    $folder = readOnlyFolder("{$this->stateDirs}/state");
+it('lists the accounts of a provider that keeps no state, whatever the state folder', function (string $folder) {
+    putenv('EXTRATO_DEMO_CODE=123456');
 
-    $tester = runCommand('accounts', ['provider' => 'fake', '--state-dir' => $folder]);
+    $tester = runCommand('accounts', ['provider' => 'demo', '--state-dir' => $folder]);
 
-    expect($tester->getStatusCode())->toBe(2)
-        ->and($tester->getDisplay())->toBe('')
-        ->and($tester->getErrorOutput())->toBe("Could not write to the state folder {$folder}.\n")
-        ->and($this->fake?->credentials)->toBeNull();
-});
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe("Demo credit …4321\nDemo debit …8765\n")
+        ->and($tester->getErrorOutput())->toBe('')
+        ->and("{$this->stateDirs}/missing")->not->toBeDirectory();
+})->with([
+    'one it cannot write to' => fn () => readOnlyFolder("{$this->stateDirs}/state"),
+    'one it cannot create' => fn () => readOnlyFolder("{$this->stateDirs}/read-only").'/state',
+    'one that is missing' => fn () => "{$this->stateDirs}/missing",
+]);
 
 it('writes what a login warns of on standard error, and goes on', function () {
     app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => new FakeProvider($state, CodePolicy::Never, warnings: ['the device could not be remembered.']));
@@ -201,6 +203,7 @@ it('sends prompts to standard error', function () {
 });
 
 it('keeps state in --state-dir, which wins over EXTRATO_STATE_DIR', function () {
+    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => $this->fake = new FakeProvider($state, CodePolicy::UntilDeviceRemembered));
     putenv('FAKE_USERNAME=fake-user');
     putenv('FAKE_PASSWORD=fake-password');
     putenv("EXTRATO_STATE_DIR={$this->stateDirs}/from-env");
@@ -217,6 +220,7 @@ it('keeps state in --state-dir, which wins over EXTRATO_STATE_DIR', function () 
 });
 
 it('keeps state in EXTRATO_STATE_DIR without --state-dir', function () {
+    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => $this->fake = new FakeProvider($state, CodePolicy::UntilDeviceRemembered));
     putenv('FAKE_USERNAME=fake-user');
     putenv('FAKE_PASSWORD=fake-password');
     putenv("EXTRATO_STATE_DIR={$this->stateDirs}/from-env");
@@ -232,6 +236,7 @@ it('keeps state in EXTRATO_STATE_DIR without --state-dir', function () {
 });
 
 it('keeps no state without --state-dir or EXTRATO_STATE_DIR', function () {
+    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => $this->fake = new FakeProvider($state, CodePolicy::UntilDeviceRemembered));
     putenv('FAKE_USERNAME=fake-user');
     putenv('FAKE_PASSWORD=fake-password');
     terminal(true);

@@ -33,6 +33,21 @@ it('writes only the movements to standard output, with no terminal', function ()
         ->and(array_column($movements, 'provider'))->each->toBe('demo');
 });
 
+it('writes the file -o names, with nothing on standard output', function () {
+    $path = sys_get_temp_dir().'/extrato-o-'.bin2hex(random_bytes(4)).'.json';
+
+    try {
+        $process = runExtrato(['export', 'demo', '--format', 'json', '-o', $path], ['EXTRATO_DEMO_CODE' => '123456']);
+
+        expect($process->getExitCode())->toBe(0)
+            ->and($process->getOutput())->toBe('')
+            ->and($process->getErrorOutput())->toBe("Wrote 5 movements to {$path}\n")
+            ->and(array_column(json_decode((string) file_get_contents($path), flags: JSON_THROW_ON_ERROR), 'provider'))->each->toBe('demo');
+    } finally {
+        @unlink($path);
+    }
+});
+
 it('fails without a terminal to type the code in, with nothing on standard output', function () {
     $process = runExtrato(['export', 'demo', '--format', 'json']);
 
@@ -48,11 +63,12 @@ it('writes the movements under -q too', function () {
         ->and(json_decode($process->getOutput(), flags: JSON_THROW_ON_ERROR))->toBeArray()->not->toBeEmpty();
 });
 
-it('exits 2 for bad usage the console itself catches, as for its own', function (array $arguments, string $error) {
+it('exits 2 for bad usage the console itself catches, as for its own, with the error on standard error only', function (array $arguments, string $error) {
     $process = runExtrato($arguments);
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getOutput().$process->getErrorOutput())->toContain($error);
+        ->and($process->getOutput())->toBe('')
+        ->and($process->getErrorOutput())->toContain($error);
 })->with([
     'no provider' => [['export'], 'Not enough arguments (missing: "provider").'],
     'an unknown option' => [['export', 'demo', '--fromm=2026-01-01'], 'The "--fromm" option does not exist.'],
