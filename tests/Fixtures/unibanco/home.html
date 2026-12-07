@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html>
+<head><title>Unibanco</title></head>
+<body>
+<script>
+    var error = null;
+    var nonce = "nonce-real";
+    if (error != "need_new_smstoken") {
+        var endpoint = "https://b2c.test/tenant.test/oauth2/v2.0/authorize?p=B2C_1_Test&amp;login_hint=old&amp;client_id=00000000-0000-0000-0000-000000000001&amp;nonce=nonce-placeholder&amp;redirect_uri=https%3A%2F%2Fhomebanking.unibanco.pt%2FHomePublic&amp;scope=openid&amp;response_type=id_token&amp;prompt=login".replace("nonce=nonce-placeholder","nonce=nonce-real");
+    }
+</script>
+</body>
+</html>

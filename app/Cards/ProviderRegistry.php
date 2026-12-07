@@ -6,6 +6,10 @@ use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\UnknownProvider;
 use App\Cards\Providers\Demo\DemoProvider;
+use App\Cards\Providers\Unibanco\UnibancoAuthService;
+use App\Cards\Providers\Unibanco\UnibancoMovementService;
+use App\Cards\Providers\Unibanco\UnibancoPageParser;
+use App\Cards\Providers\Unibanco\UnibancoProvider;
 use Closure;
 
 /**
@@ -22,6 +26,10 @@ final class ProviderRegistry
     public function __construct()
     {
         $this->register('demo', fn (StateStore $state) => new DemoProvider);
+        $this->register('unibanco', fn (StateStore $state) => new UnibancoProvider(
+            new UnibancoAuthService(new UnibancoPageParser),
+            new UnibancoMovementService(new UnibancoPageParser),
+        ));
     }
 
     /**
