@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Pint, PHPStan and Pest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: '8.4'
+          extensions: intl
+          coverage: none
+
+      - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - run: composer check
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Build the image
+        run: docker build -t extrato:ci .
+
+      - name: Export the demo as JSON
+        run: |
+          docker run --rm -e EXTRATO_DEMO_CODE=123456 extrato:ci export demo --format json > demo.json
+          jq -e 'length > 0' demo.json
+
+      - name: Exit 1 with no code and no terminal
+        run: |
+          status=0
+          docker run --rm extrato:ci export demo || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "Expected exit code 1, got $status." >&2
+            exit 1
+          fi
+
+  gitleaks:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To comment on the line of a pull request that adds a secret.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  links:
+    name: Markdown links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: --offline --no-progress README.md 'docs/**/*.md'

@@ -1,0 +1,6 @@
+# gitleaks runs in CI and in the pre-commit hook (.githooks/pre-commit),
+# with its default rules and no allowlist. If a synthetic test value ever
+# trips a rule, allow that one path here, with a comment saying why.
+
+[extend]
+useDefault = true

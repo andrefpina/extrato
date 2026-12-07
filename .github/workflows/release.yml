@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Work out the version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v4.4.0
+
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.ref_name }}
+          push: true
+          tags: |
+            ghcr.io/andrefpina/extrato:${{ steps.version.outputs.version }}
+            ghcr.io/andrefpina/extrato:latest
+
+  phar:
+    name: PHAR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: '8.4'
+          extensions: intl
+          coverage: none
+
+      - run: composer install --no-dev --no-interaction --no-progress --prefer-dist
+
+      - name: Build the PHAR
+        run: |
+          php extrato app:build extrato --build-version="$GITHUB_REF_NAME"
+          mv builds/extrato builds/extrato.phar
+
+      - name: Export the demo with the PHAR
+        run: |
+          EXTRATO_DEMO_CODE=123456 php builds/extrato.phar export demo --format json < /dev/null > demo.json
+          jq -e 'length > 0' demo.json
+
+      - uses: softprops/action-gh-release@v3.0.5
+        with:
+          files: builds/extrato.phar
+          fail_on_unmatched_files: true

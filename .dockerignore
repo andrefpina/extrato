@@ -1,0 +1,12 @@
+# The build needs only what goes into the PHAR (see box.json) and what
+# Composer installs it from. Everything else, such as .git, vendor, builds,
+# tests and their fixtures, docs and any local state or .env file, stays out
+# of the build context.
+*
+!/app
+!/bootstrap
+!/config
+!/box.json
+!/composer.json
+!/composer.lock
+!/extrato
