@@ -14,6 +14,15 @@ final class ProvidersCommand extends Command
     /** @var string */
     protected $description = 'List the providers, whether they ask for a code, how far back they go and the variables they read';
 
+    /** @var string */
+    protected $help = <<<'HELP'
+        Writes a table with a row per provider: when it asks for a code at login, how
+        many days back it serves movements ("unknown" when no limit is known), and the
+        environment variables it reads the username and password from.
+
+          <info>extrato providers</info>
+        HELP;
+
     public function handle(ProviderRegistry $registry): int
     {
         $rows = [];

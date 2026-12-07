@@ -1,0 +1,144 @@
+# Architecture
+
+extrato is a [Laravel Zero](https://laravel-zero.com) command-line application in PHP 8.4. Its code is in three parts.
+
+| Part | Folder | What it does |
+|---|---|---|
+| The core, `App\Cards` | [`app/Cards`](../app/Cards) | The providers, the movement model, the two-step login and the state store. It knows nothing about terminals, prompts or file formats. |
+| The command line, `App\Commands` | [`app/Commands`](../app/Commands) | The `export`, `accounts` and `providers` commands. They read credentials from the environment or a prompt, drive the core, and turn errors into one-line messages and exit codes. |
+| The output formats, `App\Output` | [`app/Output`](../app/Output) | JSON, CSV, TSV and Markdown, and how a locale writes numbers. They turn a list of movements into text and know nothing about where it came from. |
+
+## The rules, and the test that enforces them
+
+[`tests/Unit/ArchTest.php`](../tests/Unit/ArchTest.php) checks these on every run of the test suite:
+
+- **The core doesn't depend on the command line.** `App\Cards` doesn't use `App\Commands`, `App\Output`, Laravel Prompts or anything from Laravel Zero. It may use Laravel's components, such as the HTTP client and `Carbon`.
+- **The formats don't depend on the commands.** `App\Output` doesn't use `App\Commands`.
+- **The core never logs.** `App\Cards` doesn't use the `Log` facade. There are no logging calls anywhere in the code, so no request, response or credential can reach a log.
+- **Providers are reached only through the registry.** Nothing outside `App\Cards` uses a class in `App\Cards\Providers`. The commands ask [`ProviderRegistry`](../app/Cards/ProviderRegistry.php) for a provider by name and get back the `Provider` interface.
+- **No debugging calls** such as `dd` or `var_dump` are left in.
+
+The split is there so that the core can serve more than this command line. The author's earlier private tool, which the provider code comes from, could use it, and so could a local web page later. Neither would need to change a provider.
+
+## The provider contract
+
+Every provider implements [`Provider`](../app/Cards/Contracts/Provider.php):
+
+```php
+interface Provider
+{
+    public function info(): ProviderInfo;
+
+    public function login(Credentials $credentials): Session|PendingLogin;
+
+    public function completeLogin(Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session;
+
+    /** @return list<Account> */
+    public function accounts(Session $session): array;
+
+    public function movements(Session $session, Account $account, DateRange $range): MovementBatch;
+}
+```
+
+- `info()` gives the name, the label, when the provider asks for a code, and how many days back it serves. `extrato providers` prints it.
+- `login()` returns a `Session` when the provider needs no code, or a `PendingLogin` when it sent one.
+- `completeLogin()` turns a pending login and its code into a `Session`.
+- `accounts()` lists the cards, accounts or contracts the login can see. A provider with a single card returns one.
+- `movements()` returns a `MovementBatch`: the movements of one account whose Lisbon date is in the range, plus `unfetchedBefore`, the first day the provider could serve when the range reached further back. The command turns that into a warning.
+
+A [`DateRange`](../app/Cards/DateRange.php) is two calendar days in Lisbon, both included. A [`Movement`](../app/Cards/Movement.php) is the nine columns of [the output format](output-format.md). Its amount is a decimal string, built from whole cents so that no float rounds it.
+
+## The two-step login
+
+Most providers send a code at login. The command line drives the login through the contract like this:
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Export as export command
+    participant Provider
+    participant Site as Provider's API
+
+    User->>Export: extrato export cetelem
+    Export->>Export: credentials from the environment, or a prompt
+    Export->>Provider: login(credentials)
+    Provider->>Site: username and password
+    Site-->>User: SMS code
+    Site-->>Provider: what the code will be checked against
+    Provider-->>Export: PendingLogin (never the password)
+    Export->>User: hidden prompt, on standard error
+    User->>Export: code
+    Export->>Provider: completeLogin(credentials, pending, code)
+    Provider->>Site: the code
+    Site-->>Provider: session token
+    Provider-->>Export: Session
+    Export->>Provider: accounts(session)
+    Provider-->>Export: list of Account
+    loop each account
+        Export->>Provider: movements(session, account, range)
+        Provider-->>Export: MovementBatch
+    end
+    Export->>User: the movements, on standard output
+```
+
+When no code is needed, `login()` returns the `Session` at once and the prompt is skipped. Unibanco always does this, and so does Coverflex once it remembers the device.
+
+### Why the pending login can be serialised
+
+[`PendingLogin`](../app/Cards/PendingLogin.php) has `toArray()` and `fromArray()`. Its array holds the provider's name, a few strings of state and, if the provider says, where the code was sent. For Cetelem the state is the hash the code is checked against. For Universo it is the challenge Universo answered with. It never holds the password, the username or a hash of the password: the Cetelem and Universo tests check this, and the Coverflex and demo pending logins hold no state at all.
+
+So a login doesn't have to finish in the process that started it. A program that gets the code minutes later, on another request or in another process, can store the pending login, restore it, and call `completeLogin()` when the code arrives. A web page would work this way: one request starts the login, the next one sends the code. The command line finishes the login in the same process, but the contract doesn't assume it.
+
+`completeLogin()` takes the credentials again, because Universo and Coverflex check the code by logging in again with it. The process that finishes the login gets them from its own source.
+
+The `Session` has no array form, and doesn't need one. It holds a token, or Unibanco's cookie jar, and lives only as long as the run.
+
+## State between runs
+
+[`StateStore`](../app/Cards/Contracts/StateStore.php) is a small key-value interface: `get`, `put` and `forget`. The registry hands one to every provider, and only Coverflex uses it, for its remembered-device token.
+
+- [`NullStateStore`](../app/Cards/State/NullStateStore.php) keeps nothing. It's the default.
+- [`FileStateStore`](../app/Cards/State/FileStateStore.php) keeps one file per key, in the folder given by `--state-dir` or `EXTRATO_STATE_DIR`. It creates a missing folder with mode `0700`. It writes each value to a temporary file that is `0600` from the start, then renames it over the old one.
+
+Another program could back the interface with its own cache.
+
+## Errors
+
+The core throws its own exceptions, each with a message written in the code that never holds a credential, a response body or an account number:
+
+- `LoginFailed`: the provider refused the login, usually the username or password. `CodeRejected` and `PasswordExpired` extend it.
+- `ProviderResponseChanged`: the provider answered in a shape extrato doesn't know. This is usually how a site change shows up.
+- `UnknownProvider`: no provider has that name.
+
+The commands turn every error into one line on standard error. They print the message of the exceptions above, and of their own `MissingInput`. For an HTTP error they print only the status, as in `Universo answered HTTP 500.`, because Laravel's `RequestException` message includes the response body. When the provider can't be reached, they print `Could not reach <provider>.` (such as `Could not reach Cetelem.`) instead of the connection error, whose message holds the URL. For anything else they print only the exception's class. Under `-v`, an unexpected error also prints its trace, with each frame's file, line and function, but never its arguments. Every string parameter that carries a password, a code or a token is marked `#[\SensitiveParameter]`, so PHP hides it in its own traces too. PHP never prints an object's contents in a trace, so a `Credentials` or `Session` argument is safe there as well.
+
+| Exit code | When |
+|---|---|
+| `0` | Success, including an export with no movements |
+| `1` | The provider or the login failed, a credential or a code is needed and there is no terminal, or the `--output` file can't be written |
+| `2` | Bad usage: an unknown provider, format or locale, a bad date, `--from` after `--to`, or `--account` matching no account or more than one |
+
+## The command line
+
+- [`LogsIn`](../app/Commands/Concerns/LogsIn.php) is the login above. It reads `<PROVIDER>_USERNAME` and `<PROVIDER>_PASSWORD`, prompts for what's missing, and asks for the code at a hidden prompt. Laravel Prompts writes to standard error, so standard output carries only data. Only the demo also reads a code from `EXTRATO_DEMO_CODE`.
+- [`SummarisesErrors`](../app/Commands/Concerns/SummarisesErrors.php) is the one-line summary above.
+- [`ExportCommand`](../app/Commands/ExportCommand.php) checks usage before it logs in or creates a folder. It writes `--output` to a temporary file in the same folder, `0600` from the start, and renames it over the target only once everything has succeeded.
+
+## Adding a provider
+
+A provider is a class in `app/Cards/Providers/<Name>/` that implements `Provider`, plus a line in the `ProviderRegistry` constructor and its base URL in [`config/extrato.php`](../config/extrato.php). [adding-a-provider.md](adding-a-provider.md) walks through it.
+
+## Tests
+
+- Every test runs with `Http::preventStrayRequests()`, so a request that isn't faked fails the test. Provider tests use `Http::fake` with made-up responses, and the Unibanco tests use made-up HTML pages.
+- Golden files in `tests/Fixtures/golden/` hold the demo's export in every format, and in CSV, TSV and Markdown with `pt-PT`, byte for byte.
+- The demo's JSON is validated against [`movement.schema.json`](movement.schema.json).
+- Process tests run `php extrato` as a user would, with no terminal, and check standard output, standard error and the exit code.
+- [`ReadmeExamplesTest`](../tests/Feature/ReadmeExamplesTest.php) runs every example in the README marked `bash tested`.
+- `BuildTest` builds the PHAR and exports the demo with it. It's slow, so it runs only with `EXTRATO_BUILD_TEST=1`.
+
+## Distribution
+
+- The [`Dockerfile`](../Dockerfile) builds the PHAR in one stage, then copies it into a PHP 8.4 Alpine image with `intl` and all of ICU's locale data. The image runs as a user with uid 10001, not root.
+- The [release workflow](../.github/workflows/release.yml) runs on a `v*` tag. It publishes the image to `ghcr.io/andrefpina/extrato` for amd64 and arm64, tagged with the version and `latest`, and attaches `extrato.phar` to the GitHub release.
+- The [CI workflow](../.github/workflows/ci.yml) runs on every push: Pint, Larastan at level max and Pest; a build of the image with the demo run in it; a gitleaks secret scan; and lychee over the Markdown links.

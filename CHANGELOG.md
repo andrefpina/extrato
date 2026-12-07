@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to extrato are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and extrato follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The first release.
+
+### Added
+
+- `export`: the movements of a date range as JSON, CSV, TSV or Markdown, to standard output or to a file with `--output`. Options for the range (`--from`, `--to`, both days included, in Lisbon time), one card or account (`--account`) and the format (`--format`, CSV by default).
+- `accounts`: the cards or accounts a login can see, for use with `--account`.
+- `providers`: each provider, when it asks for a code, how far back it goes and the environment variables it reads.
+- Providers: Coverflex (meal pocket), Universo (89 days of history), Cetelem (stops with a message when the password has expired) and Unibanco (no code; read from HTML). Also a demo provider, with a public code, to try extrato without a card.
+- Credentials from `<PROVIDER>_USERNAME` and `<PROVIDER>_PASSWORD`, or a prompt that hides the password. Codes are typed at a hidden prompt; only the demo also reads `EXTRATO_DEMO_CODE`.
+- Coverflex remembers the device between runs, only with `--state-dir` or `EXTRATO_STATE_DIR`.
+- `--locale` and `EXTRATO_LOCALE`: amounts with the locale's decimal mark in CSV, TSV and Markdown. For Excel, CSV then starts with a byte order mark, and is separated by `;` when the mark is a comma.
+- Files written with `--output` are `0600`, written through a temporary file and a rename.
+- Account numbers masked to their last 4 digits in every output.
+- Exit codes: `0` on success, `1` when the provider or the login fails, `2` for bad usage.
+- One-line error messages that never show a response body or a credential. `-v` adds a stack trace without arguments for unexpected errors.
+- A JSON Schema for the JSON output, in `docs/movement.schema.json`.
+- A Docker image, `ghcr.io/andrefpina/extrato`, for amd64 and arm64, running as uid 10001. A PHAR, `extrato.phar`, attached to each GitHub release. Both are built from `v*` tags.
+- CI: Pint, Larastan at level max, Pest (including the README's examples), the Docker image with the demo run in it, a gitleaks secret scan and a Markdown link check. A gitleaks pre-commit hook.
+- Documentation: the README, the output format, the architecture, adding a provider, a page per provider, CONTRIBUTING and SECURITY.
+
+[Unreleased]: https://github.com/andrefpina/extrato/commits/main

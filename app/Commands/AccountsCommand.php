@@ -23,6 +23,15 @@ final class AccountsCommand extends Command
     /** @var string */
     protected $description = 'List the cards or accounts a login can see, for use with --account';
 
+    /** @var string */
+    protected $help = <<<'HELP'
+        Logs in as export does and writes one label per line, with numbers masked to
+        their last 4 digits. Give export --account a label, or its last 4 digits.
+
+        Try it with the demo, whose code is 123456:
+          <info>extrato accounts demo</info>
+        HELP;
+
     public function handle(ProviderRegistry $registry): int
     {
         try {
