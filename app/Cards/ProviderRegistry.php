@@ -5,6 +5,9 @@ namespace App\Cards;
 use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\UnknownProvider;
+use App\Cards\Providers\Coverflex\CoverflexAuthService;
+use App\Cards\Providers\Coverflex\CoverflexMovementService;
+use App\Cards\Providers\Coverflex\CoverflexProvider;
 use App\Cards\Providers\Demo\DemoProvider;
 use App\Cards\Providers\Unibanco\UnibancoAuthService;
 use App\Cards\Providers\Unibanco\UnibancoMovementService;
@@ -29,6 +32,11 @@ final class ProviderRegistry
         $this->register('unibanco', fn (StateStore $state) => new UnibancoProvider(
             new UnibancoAuthService(new UnibancoPageParser),
             new UnibancoMovementService(new UnibancoPageParser),
+        ));
+        $this->register('coverflex', fn (StateStore $state) => new CoverflexProvider(
+            $state,
+            new CoverflexAuthService,
+            new CoverflexMovementService,
         ));
     }
 
