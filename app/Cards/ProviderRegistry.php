@@ -5,6 +5,10 @@ namespace App\Cards;
 use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\UnknownProvider;
+use App\Cards\Providers\Cetelem\CetelemAuthService;
+use App\Cards\Providers\Cetelem\CetelemContractResolver;
+use App\Cards\Providers\Cetelem\CetelemMovementService;
+use App\Cards\Providers\Cetelem\CetelemProvider;
 use App\Cards\Providers\Coverflex\CoverflexAuthService;
 use App\Cards\Providers\Coverflex\CoverflexMovementService;
 use App\Cards\Providers\Coverflex\CoverflexProvider;
@@ -46,6 +50,11 @@ final class ProviderRegistry
             new UniversoAuthService,
             new UniversoAccountResolver,
             new UniversoMovementService,
+        ));
+        $this->register('cetelem', fn (StateStore $state) => new CetelemProvider(
+            new CetelemAuthService,
+            new CetelemContractResolver,
+            new CetelemMovementService,
         ));
     }
 
