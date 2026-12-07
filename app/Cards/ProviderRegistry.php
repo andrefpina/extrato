@@ -13,6 +13,10 @@ use App\Cards\Providers\Unibanco\UnibancoAuthService;
 use App\Cards\Providers\Unibanco\UnibancoMovementService;
 use App\Cards\Providers\Unibanco\UnibancoPageParser;
 use App\Cards\Providers\Unibanco\UnibancoProvider;
+use App\Cards\Providers\Universo\UniversoAccountResolver;
+use App\Cards\Providers\Universo\UniversoAuthService;
+use App\Cards\Providers\Universo\UniversoMovementService;
+use App\Cards\Providers\Universo\UniversoProvider;
 use Closure;
 
 /**
@@ -37,6 +41,11 @@ final class ProviderRegistry
             $state,
             new CoverflexAuthService,
             new CoverflexMovementService,
+        ));
+        $this->register('universo', fn (StateStore $state) => new UniversoProvider(
+            new UniversoAuthService,
+            new UniversoAccountResolver,
+            new UniversoMovementService,
         ));
     }
 
