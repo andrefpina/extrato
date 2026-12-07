@@ -1,5 +1,6 @@
 <?php
 
+use App\Cards\Exceptions\StateNotSaved;
 use App\Cards\State\FileStateStore;
 use App\Cards\State\NullStateStore;
 use Illuminate\Support\Facades\File;
@@ -77,9 +78,41 @@ it('leaves no temporary file behind when a write fails', function () {
     $store = new FileStateStore($this->dir);
     mkdir("{$this->dir}/coverflex.user_agent_token");
 
-    expect(fn () => $store->put('coverflex.user_agent_token', 'tok'))->toThrow(Exception::class)
+    expect(fn () => $store->put('coverflex.user_agent_token', 'tok'))
+        ->toThrow(StateNotSaved::class, "Could not write coverflex.user_agent_token to the state folder {$this->dir}.")
         ->and(array_values(array_diff(scandir($this->dir), ['.', '..'])))->toBe(['coverflex.user_agent_token'])
         ->and(is_dir("{$this->dir}/coverflex.user_agent_token"))->toBeTrue();
+});
+
+it('refuses a value it cannot write to its folder, naming the folder but never the value', function () {
+    $store = new FileStateStore(readOnlyFolder($this->dir));
+
+    try {
+        $store->put('coverflex.user_agent_token', 'device-token-1');
+        $this->fail('put() wrote to a read-only folder.');
+    } catch (StateNotSaved $e) {
+        expect($e->getMessage())->toBe("Could not write coverflex.user_agent_token to the state folder {$this->dir}.")
+            ->and($e->getMessage())->not->toContain('device-token-1');
+    }
+
+    expect(scandir($this->dir))->toBe(['.', '..']);
+});
+
+it('never puts a value in the system temporary folder when its own folder is read-only', function () {
+    // tempnam() falls back to the system temporary folder when it can't
+    // create the file where it is asked to.
+    $store = new FileStateStore(readOnlyFolder($this->dir));
+    $pattern = sys_get_temp_dir().'/.read-only-probe.*';
+
+    expect(fn () => $store->put('read-only-probe', 'tok'))->toThrow(StateNotSaved::class)
+        ->and(glob($pattern))->toBe([]);
+});
+
+it('refuses a folder it cannot create, naming it', function () {
+    readOnlyFolder($this->parent);
+
+    expect(fn () => new FileStateStore($this->dir))
+        ->toThrow(StateNotSaved::class, "Could not create the state folder {$this->dir}.");
 });
 
 it('forgets a value', function () {

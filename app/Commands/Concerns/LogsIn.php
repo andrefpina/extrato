@@ -5,6 +5,7 @@ namespace App\Commands\Concerns;
 use App\Cards\Contracts\Provider;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Credentials;
+use App\Cards\Exceptions\StateNotSaved;
 use App\Cards\Exceptions\UnknownProvider;
 use App\Cards\PendingLogin;
 use App\Cards\ProviderInfo;
@@ -14,6 +15,7 @@ use App\Cards\State\FileStateStore;
 use App\Cards\State\NullStateStore;
 use App\Cli\Terminal;
 use App\Commands\MissingInput;
+use InvalidArgumentException;
 use Laravel\Prompts\Prompt;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -44,7 +46,11 @@ trait LogsIn
 
     /**
      * A folder from --state-dir, or else EXTRATO_STATE_DIR; with neither,
-     * nothing is kept between runs.
+     * nothing is kept between runs. A missing folder is made. Call it
+     * before logIn(): a folder that can't be made or written to is bad
+     * usage, found before a code is typed rather than after.
+     *
+     * @throws InvalidArgumentException when the folder can't be made or written to
      */
     protected function stateStore(): StateStore
     {
@@ -54,10 +60,26 @@ trait LogsIn
             $directory = $this->environment('EXTRATO_STATE_DIR');
         }
 
-        return $directory === null ? new NullStateStore : new FileStateStore($directory);
+        if ($directory === null) {
+            return new NullStateStore;
+        }
+
+        try {
+            $store = new FileStateStore($directory);
+        } catch (StateNotSaved $e) {
+            throw new InvalidArgumentException($e->getMessage(), previous: $e);
+        }
+
+        if (! is_writable($directory)) {
+            throw new InvalidArgumentException(sprintf('Could not write to the state folder %s.', $directory));
+        }
+
+        return $store;
     }
 
     /**
+     * Writes what the session warns of on standard error.
+     *
      * @throws MissingInput when a credential or a code is needed and there is no terminal to ask for it
      */
     protected function logIn(Provider $provider): Session
@@ -68,11 +90,15 @@ trait LogsIn
         $credentials = $info->needsCredentials ? $this->credentials($info) : Credentials::none();
         $login = $provider->login($credentials);
 
-        if ($login instanceof Session) {
-            return $login;
+        $session = $login instanceof Session
+            ? $login
+            : $provider->completeLogin($credentials, $login, $this->code($info, $login));
+
+        foreach ($session->warnings as $warning) {
+            $this->note("Warning: {$info->label}: {$warning}");
         }
 
-        return $provider->completeLogin($credentials, $login, $this->code($info, $login));
+        return $session;
     }
 
     /**

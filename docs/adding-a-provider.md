@@ -49,7 +49,7 @@ Write each test before the code that makes it pass. The existing providers' test
 - `accounts()` labels each account with its number masked to the last 4 digits, using `Account::masked()`.
 - `movements()` keeps only movements whose Lisbon date is in the range, and writes amounts as decimal strings, negative for money out. When the provider can't serve the whole range, it sets `unfetchedBefore`.
 - An answer in a shape the code doesn't know throws `ProviderResponseChanged`, with a message that names no account number, URL or response body.
-- Every parameter that carries a password, code, token or session is marked `#[\SensitiveParameter]`. The Coverflex, Universo and Cetelem tests check this with reflection; copy that test.
+- Every parameter that carries a password, code, token or session is marked `#[\SensitiveParameter]`. Every provider's tests check this with reflection, and so does `ProviderRegistryTest` for the contract; copy that test.
 
 Run `composer check` until it passes. It also runs the architecture test, which fails if the provider uses anything from the command line.
 

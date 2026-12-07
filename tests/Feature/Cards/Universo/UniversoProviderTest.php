@@ -425,6 +425,7 @@ it('marks every parameter carrying a secret as sensitive', function (string $cla
     'header code' => [UniversoAuthService::class, 'challengeHeader', 'otp'],
     'header challenge' => [UniversoAuthService::class, 'challengeHeader', 'context'],
     'availability credentials' => [UniversoAuthService::class, 'checkAvailability', 'credentials'],
+    'challenge part, such as the server secret' => [UniversoAuthService::class, 'isPart', 'value'],
     'challenge server secret' => [AuthContext::class, '__construct', 'serverSecret'],
     'challenge from array' => [AuthContext::class, 'fromArray', 'data'],
     'resolve token' => [UniversoAccountResolver::class, 'resolve', 'token'],

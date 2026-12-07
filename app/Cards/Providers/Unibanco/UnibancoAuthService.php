@@ -18,7 +18,7 @@ final class UnibancoAuthService extends AbstractUnibancoService
      * @throws LoginFailed when Unibanco refuses the username or password
      * @throws ProviderResponseChanged when a step answers in a way the flow does not know
      */
-    public function login(Credentials $credentials): CookieJar
+    public function login(#[\SensitiveParameter] Credentials $credentials): CookieJar
     {
         $jar = new CookieJar;
 
@@ -91,7 +91,7 @@ final class UnibancoAuthService extends AbstractUnibancoService
         }
     }
 
-    private function idTokenFrom(Response $response): string
+    private function idTokenFrom(#[\SensitiveParameter] Response $response): string
     {
         parse_str((string) parse_url($response->header('Location'), PHP_URL_FRAGMENT), $fragment);
 

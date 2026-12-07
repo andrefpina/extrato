@@ -10,7 +10,7 @@ final class UnibancoPageParser
     /**
      * The B2C authorize URL from the home page, carrying the page's real nonce and our login hint.
      */
-    public function authorizeUrl(string $html, string $username): string
+    public function authorizeUrl(string $html, #[\SensitiveParameter] string $username): string
     {
         if (preg_match('/var endpoint = "([^"]+)"/', $html, $endpoint) !== 1) {
             throw new ProviderResponseChanged('the home page has no authorize endpoint.');

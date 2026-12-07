@@ -99,6 +99,13 @@ it('writes the movements of the last 30 days to standard output, as the golden f
     'Markdown for pt-PT' => [['--format' => 'markdown', '--locale' => 'pt-PT'], 'demo.pt-PT.md'],
 ]);
 
+it('writes the movements under -q too', function () {
+    $tester = runCommand('export', ['provider' => 'demo'], ['verbosity' => OutputInterface::VERBOSITY_QUIET]);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe(file_get_contents(base_path('tests/Fixtures/golden/demo.csv')));
+});
+
 it('takes the locale from --locale, else EXTRATO_LOCALE, and an empty one as none', function (array $args, string $environment, string $golden) {
     putenv("EXTRATO_LOCALE={$environment}");
 
@@ -237,9 +244,9 @@ it('leaves an existing --output file as it was when the export fails', function 
         ->and(glob("{$this->dir}/*.tmp-*"))->toBe([]);
 });
 
-it('fails with one line, and leaves no temporary file, when it cannot write --output', function (string $output) {
+it('fails with one line, and leaves no temporary file, when it cannot write --output', function () {
     mkdir("{$this->dir}/folder");
-    $path = "{$this->dir}/{$output}";
+    $path = "{$this->dir}/folder";
 
     $tester = runCommand('export', ['provider' => 'demo', '--output' => $path]);
 
@@ -249,10 +256,51 @@ it('fails with one line, and leaves no temporary file, when it cannot write --ou
         ->and("{$this->dir}/folder")->toBeDirectory()
         ->and(glob("{$this->dir}/*.tmp-*"))->toBe([])
         ->and(glob("{$this->dir}/folder/*"))->toBe([]);
-})->with([
-    'a path that is a folder' => ['folder'],
-    'a folder that does not exist' => ['missing/movements.csv'],
-]);
+});
+
+it('stops before login, and makes no state folder, when the --output folder does not exist', function () {
+    $tester = runCommand('export', ['provider' => 'fake', '--output' => "{$this->dir}/missing/movements.csv", '--state-dir' => "{$this->dir}/state"]);
+
+    expect($tester->getStatusCode())->toBe(2)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("The --output folder {$this->dir}/missing does not exist.\n")
+        ->and("{$this->dir}/state")->not->toBeDirectory()
+        ->and($this->fake?->credentials)->toBeNull();
+});
+
+it('stops before login when it cannot write to the --output folder', function () {
+    $folder = readOnlyFolder("{$this->dir}/read-only");
+
+    $tester = runCommand('export', ['provider' => 'fake', '--output' => "{$folder}/movements.csv"]);
+
+    expect($tester->getStatusCode())->toBe(2)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Could not write to the --output folder {$folder}.\n")
+        ->and($this->fake?->credentials)->toBeNull();
+});
+
+it('stops before login, naming the state folder, when it cannot write to it', function () {
+    $folder = readOnlyFolder("{$this->dir}/state");
+
+    $tester = runCommand('export', ['provider' => 'fake', '--state-dir' => $folder]);
+
+    expect($tester->getStatusCode())->toBe(2)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Could not write to the state folder {$folder}.\n")
+        ->and($this->fake?->credentials)->toBeNull();
+});
+
+it('stops before login, naming the state folder, when it cannot create it', function () {
+    putenv("EXTRATO_STATE_DIR={$this->dir}/read-only/state");
+    readOnlyFolder("{$this->dir}/read-only");
+
+    $tester = runCommand('export', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(2)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Could not create the state folder {$this->dir}/read-only/state.\n")
+        ->and($this->fake?->credentials)->toBeNull();
+});
 
 it('never shows a response body or the password when a provider answers with an error', function (int $verbosity) {
     putenv('FAKE_PASSWORD=S3cret!');

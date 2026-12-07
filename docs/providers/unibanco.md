@@ -26,7 +26,7 @@ If any step answers in a way extrato doesn't expect, it stops with `Unibanco: th
 ## Movements
 
 - **One card.** extrato reads the card the client area has selected, labelled `Unibanco card`. If your login has more than one card, only that one is exported.
-- **One search** for the whole range: the site doesn't page its results. extrato reads each movement from the hidden fields in the results page. A page with no movements must still have the marker of a results page; without it, extrato treats the site as changed.
+- **One search** for the whole range: the site doesn't page its results. extrato reads each movement from the hidden fields in the results page, and keeps only those dated in the range. A page with no movements must still have the marker of a results page; without it, extrato treats the site as changed.
 - **No IDs.** Unibanco's pages give movements no ID, so `id` is always null. Two equal purchases on the same day are two rows, and extrato keeps both.
 - **Amounts** are the credit minus the debit, both in cents.
 - **Settled** is `true` once Unibanco marks the movement firm.

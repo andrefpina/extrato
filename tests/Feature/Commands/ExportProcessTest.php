@@ -40,3 +40,22 @@ it('fails without a terminal to type the code in, with nothing on standard outpu
         ->and($process->getOutput())->toBe('')
         ->and($process->getErrorOutput())->toContain('terminal');
 });
+
+it('writes the movements under -q too', function () {
+    $process = runExtrato(['export', 'demo', '--format', 'json', '-q'], ['EXTRATO_DEMO_CODE' => '123456']);
+
+    expect($process->getExitCode())->toBe(0)
+        ->and(json_decode($process->getOutput(), flags: JSON_THROW_ON_ERROR))->toBeArray()->not->toBeEmpty();
+});
+
+it('exits 2 for bad usage the console itself catches, as for its own', function (array $arguments, string $error) {
+    $process = runExtrato($arguments);
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getOutput().$process->getErrorOutput())->toContain($error);
+})->with([
+    'no provider' => [['export'], 'Not enough arguments (missing: "provider").'],
+    'an unknown option' => [['export', 'demo', '--fromm=2026-01-01'], 'The "--fromm" option does not exist.'],
+    'one argument too many' => [['export', 'demo', 'cetelem'], 'Too many arguments'],
+    'no provider for accounts' => [['accounts'], 'Not enough arguments (missing: "provider").'],
+]);

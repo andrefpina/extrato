@@ -14,8 +14,10 @@ extrato sends your email and password. When Coverflex doesn't know the device, i
 After a login with a code, extrato asks Coverflex to remember the device. Coverflex answers with a device token, and extrato keeps it only when you have given it a folder with `--state-dir` or `EXTRATO_STATE_DIR`. On the next run, extrato sends the token instead of a code, and Coverflex lets it in without one.
 
 - With no folder, extrato keeps nothing, and every run asks for a code.
+- extrato checks before it logs in that it can write to the folder, or create it. If it can't, it stops with exit code `2`, naming the folder.
 - If Coverflex refuses to remember the device, the login still works. The next run asks for a code again.
-- If Coverflex no longer accepts a remembered token, it asks for a code, and the new token replaces the old one.
+- If extrato can't write the token to the folder all the same, the login still works, with a warning that the device wasn't remembered. The next run asks for a code again.
+- When Coverflex no longer accepts a remembered token, extrato expects it to ask for a code, and then the new token replaces the old one. Nobody has seen that happen yet, so it isn't certain. If Coverflex instead refuses the password while a token is kept, delete `coverflex.user_agent_token` from the state folder and run again.
 
 The token is in the file `coverflex.user_agent_token` in that folder, readable by its owner only (`0600`). When extrato creates the folder, it makes it `0700`. Delete the file to make extrato forget the device. With Docker, see [Remembering Coverflex](../../README.md#remembering-coverflex) in the README.
 

@@ -11,7 +11,8 @@ use InvalidArgumentException;
  */
 final readonly class DateRange
 {
-    private const string TIMEZONE = 'Europe/Lisbon';
+    /** Where extrato reads every day: Lisbon, whatever PHP's default timezone. */
+    public const string TIMEZONE = 'Europe/Lisbon';
 
     public CarbonImmutable $from;
 

@@ -11,6 +11,7 @@ use App\Cards\Credentials;
 use App\Cards\DateRange;
 use App\Cards\Exceptions\CodeRejected;
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\StateNotSaved;
 use App\Cards\Movement;
 use App\Cards\MovementBatch;
 use App\Cards\PendingLogin;
@@ -56,7 +57,9 @@ final class CoverflexProvider implements Provider
 
     /**
      * Logs in with the code, then asks Coverflex to remember the device and
-     * keeps the token it gives for the next run.
+     * keeps the token it gives for the next run. The token only spares the
+     * next run a code, so when the state store can't keep it the login goes
+     * on, and the session warns of it.
      *
      * @throws CodeRejected when Coverflex refuses the code
      */
@@ -65,12 +68,17 @@ final class CoverflexProvider implements Provider
         // Asking for a code again, after one was sent, is refusing it.
         $token = $this->auth->attemptLogin($credentials, $code) ?? throw new CodeRejected('the code was not accepted.');
         $trusted = $this->auth->registerTrustedDevice($token);
+        $warnings = [];
 
         if ($trusted['user_agent_token'] !== null) {
-            $this->state->put(self::DEVICE_TOKEN_KEY, $trusted['user_agent_token']);
+            try {
+                $this->state->put(self::DEVICE_TOKEN_KEY, $trusted['user_agent_token']);
+            } catch (StateNotSaved $e) {
+                $warnings[] = 'the device could not be remembered, so the next run asks for a code again. '.$e->getMessage();
+            }
         }
 
-        return new Session(self::NAME, ['token' => $trusted['token']]);
+        return new Session(self::NAME, ['token' => $trusted['token']], $warnings);
     }
 
     /** @return list<Account> */

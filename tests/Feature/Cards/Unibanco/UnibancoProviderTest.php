@@ -9,6 +9,11 @@ use App\Cards\Movement;
 use App\Cards\PendingLogin;
 use App\Cards\ProviderInfo;
 use App\Cards\ProviderRegistry;
+use App\Cards\Providers\Unibanco\AbstractUnibancoService;
+use App\Cards\Providers\Unibanco\UnibancoAuthService;
+use App\Cards\Providers\Unibanco\UnibancoMovementService;
+use App\Cards\Providers\Unibanco\UnibancoPageParser;
+use App\Cards\Providers\Unibanco\UnibancoProvider;
 use App\Cards\Session;
 use App\Cards\State\NullStateStore;
 use Carbon\CarbonImmutable;
@@ -192,6 +197,20 @@ it('keeps the order and the twins the site lists', function () {
     ]);
 });
 
+it('keeps only the movements dated in the range, whatever the site answers', function () {
+    $movements = ($this->movementsOf)([
+        unibancoRow(['Data' => '20260831', 'Descritivo' => 'Day before']),
+        unibancoRow(['Data' => '20260901', 'Descritivo' => 'First day']),
+        unibancoRow(['Data' => '20261020', 'Descritivo' => 'Last day']),
+        unibancoRow(['Data' => '20261021', 'Descritivo' => 'Day after']),
+    ]);
+
+    expect(array_map(fn (Movement $movement) => [$movement->date, $movement->description], $movements))->toBe([
+        ['2026-09-01', 'First day'],
+        ['2026-10-20', 'Last day'],
+    ]);
+});
+
 it('returns no movements for an empty window', function () {
     Http::fake(['https://homebanking.unibanco.pt/SearchMovements/DoSearch*' => Http::response(unibancoSearchPage([]), 200)]);
 
@@ -222,3 +241,20 @@ it('refuses a session that holds no cookie jar', function () {
     expect(fn () => $this->unibanco->movements(new Session('unibanco', []), $this->card, $this->range))
         ->toThrow(LogicException::class);
 });
+
+it('marks every parameter carrying a secret as sensitive', function (string $class, string $method, string $parameter) {
+    expect((new ReflectionParameter([$class, $method], $parameter))->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+})->with([
+    'login credentials' => [UnibancoProvider::class, 'login', 'credentials'],
+    'complete login credentials' => [UnibancoProvider::class, 'completeLogin', 'credentials'],
+    'complete login code' => [UnibancoProvider::class, 'completeLogin', 'code'],
+    'accounts session' => [UnibancoProvider::class, 'accounts', 'session'],
+    'movements session' => [UnibancoProvider::class, 'movements', 'session'],
+    'session cookie jar' => [UnibancoProvider::class, 'jar', 'session'],
+    'auth credentials' => [UnibancoAuthService::class, 'login', 'credentials'],
+    'response giving the id token' => [UnibancoAuthService::class, 'idTokenFrom', 'response'],
+    'login hint' => [UnibancoPageParser::class, 'authorizeUrl', 'username'],
+    'browser cookie jar' => [AbstractUnibancoService::class, 'browser', 'jar'],
+    'card cookie jar' => [UnibancoMovementService::class, 'cardId', 'jar'],
+    'search cookie jar' => [UnibancoMovementService::class, 'fetch', 'jar'],
+]);

@@ -7,13 +7,16 @@ use App\Cards\ProviderRegistry;
 use App\Cards\State\NullStateStore;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Client\ConnectionException;
+use Symfony\Component\Console\Output\OutputInterface;
 use Tests\Support\FakeProvider;
 
 beforeEach(function () {
     unsetEnvironment();
     terminal(false);
 
-    // The fake each run makes, so a test can see what reached it.
+    // The fake each run makes, so a test can see what reached it; null
+    // until a run makes one.
+    $this->fake = null;
     app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => $this->fake = new FakeProvider($state));
 
     $this->stateDirs = sys_get_temp_dir().'/extrato-state-'.bin2hex(random_bytes(4));
@@ -57,6 +60,40 @@ it('makes no state folder for an unknown provider', function () {
 
     expect($tester->getStatusCode())->toBe(2)
         ->and("{$this->stateDirs}/state")->not->toBeDirectory();
+});
+
+it('lists the accounts under -q too', function () {
+    putenv('EXTRATO_DEMO_CODE=123456');
+
+    $tester = runCommand('accounts', ['provider' => 'demo'], ['verbosity' => OutputInterface::VERBOSITY_QUIET]);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe("Demo credit …4321\nDemo debit …8765\n");
+});
+
+it('stops before login, naming the state folder, when it cannot write to it', function () {
+    putenv('FAKE_USERNAME=fake-user');
+    putenv('FAKE_PASSWORD=fake-password');
+    $folder = readOnlyFolder("{$this->stateDirs}/state");
+
+    $tester = runCommand('accounts', ['provider' => 'fake', '--state-dir' => $folder]);
+
+    expect($tester->getStatusCode())->toBe(2)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Could not write to the state folder {$folder}.\n")
+        ->and($this->fake?->credentials)->toBeNull();
+});
+
+it('writes what a login warns of on standard error, and goes on', function () {
+    app(ProviderRegistry::class)->register('fake', fn (StateStore $state) => new FakeProvider($state, CodePolicy::Never, warnings: ['the device could not be remembered.']));
+    putenv('FAKE_USERNAME=fake-user');
+    putenv('FAKE_PASSWORD=fake-password');
+
+    $tester = runCommand('accounts', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe("Fake card …1111\n")
+        ->and($tester->getErrorOutput())->toBe("Warning: Fake: the device could not be remembered.\n");
 });
 
 it('ignores EXTRATO_DEMO_CODE for any provider but the demo', function () {

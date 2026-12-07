@@ -3,6 +3,7 @@
 namespace App\Cards\State;
 
 use App\Cards\Contracts\StateStore;
+use App\Cards\Exceptions\StateNotSaved;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -11,14 +12,18 @@ use RuntimeException;
  */
 final readonly class FileStateStore implements StateStore
 {
+    /**
+     * @throws StateNotSaved when the folder is missing and can't be made
+     */
     public function __construct(private string $directory)
     {
         if (is_dir($directory)) {
             return;
         }
 
-        if (! mkdir($directory, 0700, true) && ! is_dir($directory)) {
-            throw new RuntimeException(sprintf('Could not create the state folder %s.', $directory));
+        // @ because the exception says it, naming the folder.
+        if (! @mkdir($directory, 0700, true) && ! is_dir($directory)) {
+            throw new StateNotSaved(sprintf('Could not create the state folder %s.', $directory));
         }
     }
 
@@ -39,6 +44,9 @@ final readonly class FileStateStore implements StateStore
         return $value;
     }
 
+    /**
+     * @throws StateNotSaved when the value can't be written to the folder
+     */
     public function put(string $key, #[\SensitiveParameter] string $value): void
     {
         $path = $this->path($key);
@@ -46,15 +54,25 @@ final readonly class FileStateStore implements StateStore
         // tempnam() creates the file with mode 0600, so the value is never
         // in a file anyone else can open, even for a moment. The rename
         // then replaces the old file whole, mode included.
-        $temporary = tempnam($this->directory, ".{$key}.");
+        //
+        // When it can't create the file in the folder, tempnam() creates it
+        // in the system's temporary folder instead, with a notice. The
+        // notice is silenced, as the exception says as much, and such a file
+        // is refused before the value goes in. tempnam() gives the folder's
+        // real path, hence realpath().
+        $temporary = @tempnam($this->directory, ".{$key}.");
 
         if ($temporary === false) {
-            throw new RuntimeException(sprintf('Could not write %s.', $path));
+            throw $this->notSaved($key);
         }
 
         try {
-            if (file_put_contents($temporary, $value) === false || ! rename($temporary, $path)) {
-                throw new RuntimeException(sprintf('Could not write %s.', $path));
+            if (
+                dirname($temporary) !== realpath($this->directory)
+                || @file_put_contents($temporary, $value) === false
+                || ! @rename($temporary, $path)
+            ) {
+                throw $this->notSaved($key);
             }
         } finally {
             if (is_file($temporary)) {
@@ -70,6 +88,11 @@ final readonly class FileStateStore implements StateStore
         if (is_file($path) && ! unlink($path)) {
             throw new RuntimeException(sprintf('Could not delete %s.', $path));
         }
+    }
+
+    private function notSaved(string $key): StateNotSaved
+    {
+        return new StateNotSaved(sprintf('Could not write %s to the state folder %s.', $key, $this->directory));
     }
 
     /**

@@ -56,12 +56,16 @@ final class ExportCommand extends Command
 
     public function handle(ProviderRegistry $registry): int
     {
-        // Bad usage ends the run before any folder is made or login tried.
+        // Bad usage, a folder that can't be written to included, ends the
+        // run before login is tried. The state folder comes last, as it is
+        // made when missing: any other bad usage makes no folder.
         // A bare --format gives null rather than the default, hence ?? 'csv'.
         try {
             $info = $this->providerInfo($registry);
             $formatter = Formats::make($this->option('format') ?? 'csv', $this->numberStyle());
             $range = $this->range();
+            $this->checkOutputFolder();
+            $state = $this->stateStore();
         } catch (UnknownProvider|InvalidArgumentException $e) {
             $this->note($e->getMessage());
 
@@ -69,7 +73,7 @@ final class ExportCommand extends Command
         }
 
         try {
-            $provider = $registry->make($this->argument('provider'), $this->stateStore());
+            $provider = $registry->make($this->argument('provider'), $state);
             $session = $this->logIn($provider);
             $accounts = $this->selectAccounts($provider->accounts($session));
 
@@ -104,7 +108,7 @@ final class ExportCommand extends Command
      */
     private function range(): DateRange
     {
-        $to = $this->day('to') ?? CarbonImmutable::now($this->timezone())->startOfDay();
+        $to = $this->day('to') ?? CarbonImmutable::now(DateRange::TIMEZONE)->startOfDay();
         $from = $this->day('from') ?? $to->subDays(30);
 
         if ($from->greaterThan($to)) {
@@ -132,12 +136,33 @@ final class ExportCommand extends Command
             throw new InvalidArgumentException(sprintf('--%s must be a real date written YYYY-MM-DD, not "%s".', $option, $value));
         }
 
-        return CarbonImmutable::parse($value, $this->timezone());
+        return CarbonImmutable::parse($value, DateRange::TIMEZONE);
     }
 
-    private function timezone(): string
+    /**
+     * The folder --output names a file in must exist and be writable. It is
+     * checked before login, so a typo or a read-only mount is found before
+     * a code is typed rather than after.
+     *
+     * @throws InvalidArgumentException when the folder does not exist, or can't be written to
+     */
+    private function checkOutputFolder(): void
     {
-        return config()->string('extrato.timezone');
+        $path = $this->option('output');
+
+        if ($path === null || $path === '') {
+            return;
+        }
+
+        $folder = dirname($path);
+
+        if (! is_dir($folder)) {
+            throw new InvalidArgumentException(sprintf('The --output folder %s does not exist.', $folder));
+        }
+
+        if (! is_writable($folder)) {
+            throw new InvalidArgumentException(sprintf('Could not write to the --output folder %s.', $folder));
+        }
     }
 
     /**
@@ -193,7 +218,7 @@ final class ExportCommand extends Command
             array_push($movements, ...$batch->movements);
 
             if ($batch->unfetchedBefore !== null) {
-                $servedFrom[$batch->unfetchedBefore->setTimezone($this->timezone())->toDateString()] = true;
+                $servedFrom[$batch->unfetchedBefore->setTimezone(DateRange::TIMEZONE)->toDateString()] = true;
             }
         }
 
@@ -209,15 +234,15 @@ final class ExportCommand extends Command
     }
 
     /**
-     * Writes the export to standard output as it is, or whole to --output.
-     * Returns the exit code.
+     * Writes the export to standard output as it is, even under -q, which
+     * quiets messages, not data; or whole to --output. Returns the exit code.
      */
     private function write(string $export, int $count): int
     {
         $path = $this->option('output');
 
         if ($path === null || $path === '') {
-            $this->output->write($export, false, OutputInterface::OUTPUT_RAW);
+            $this->output->write($export, false, OutputInterface::OUTPUT_RAW | OutputInterface::VERBOSITY_QUIET);
 
             return self::SUCCESS;
         }

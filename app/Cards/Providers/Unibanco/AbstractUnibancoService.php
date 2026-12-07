@@ -20,7 +20,7 @@ abstract class AbstractUnibancoService extends ProviderClient
      * A browser-like client on the shared cookie jar. Redirects are never followed because the login
      * flow reads them; absolute URLs (the B2C host) bypass the base URL and use the same jar.
      */
-    protected function browser(CookieJar $jar): PendingRequest
+    protected function browser(#[\SensitiveParameter] CookieJar $jar): PendingRequest
     {
         return Http::baseUrl($this->baseUrl())
             ->withOptions(['cookies' => $jar, 'allow_redirects' => false])

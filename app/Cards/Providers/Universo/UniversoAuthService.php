@@ -125,7 +125,7 @@ final class UniversoAuthService extends AbstractUniversoService
     /**
      * @phpstan-assert-if-true non-empty-string|int $value
      */
-    private function isPart(mixed $value): bool
+    private function isPart(#[\SensitiveParameter] mixed $value): bool
     {
         return (is_string($value) && $value !== '') || is_int($value);
     }

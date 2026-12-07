@@ -29,14 +29,14 @@ interface Provider
 {
     public function info(): ProviderInfo;
 
-    public function login(Credentials $credentials): Session|PendingLogin;
+    public function login(#[\SensitiveParameter] Credentials $credentials): Session|PendingLogin;
 
-    public function completeLogin(Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session;
+    public function completeLogin(#[\SensitiveParameter] Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session;
 
     /** @return list<Account> */
-    public function accounts(Session $session): array;
+    public function accounts(#[\SensitiveParameter] Session $session): array;
 
-    public function movements(Session $session, Account $account, DateRange $range): MovementBatch;
+    public function movements(#[\SensitiveParameter] Session $session, Account $account, DateRange $range): MovementBatch;
 }
 ```
 
@@ -91,14 +91,14 @@ So a login doesn't have to finish in the process that started it. A program that
 
 `completeLogin()` takes the credentials again, because Universo and Coverflex check the code by logging in again with it. The process that finishes the login gets them from its own source.
 
-The `Session` has no array form, and doesn't need one. It holds a token, or Unibanco's cookie jar, and lives only as long as the run.
+The `Session` has no array form, and doesn't need one. It holds a token, or Unibanco's cookie jar, and lives only as long as the run. It can also hold warnings, for what went wrong without stopping the login, such as a Coverflex device token that couldn't be kept. The command line writes them on standard error.
 
 ## State between runs
 
 [`StateStore`](../app/Cards/Contracts/StateStore.php) is a small key-value interface: `get`, `put` and `forget`. The registry hands one to every provider, and only Coverflex uses it, for its remembered-device token.
 
 - [`NullStateStore`](../app/Cards/State/NullStateStore.php) keeps nothing. It's the default.
-- [`FileStateStore`](../app/Cards/State/FileStateStore.php) keeps one file per key, in the folder given by `--state-dir` or `EXTRATO_STATE_DIR`. It creates a missing folder with mode `0700`. It writes each value to a temporary file that is `0600` from the start, then renames it over the old one.
+- [`FileStateStore`](../app/Cards/State/FileStateStore.php) keeps one file per key, in the folder given by `--state-dir` or `EXTRATO_STATE_DIR`. It creates a missing folder with mode `0700`. It writes each value to a temporary file that is `0600` from the start, then renames it over the old one. The temporary file is always in that folder: when PHP would put it in the system's temporary folder instead, the store refuses. When it can't create its folder or write a value, it throws `StateNotSaved`.
 
 Another program could back the interface with its own cache.
 
@@ -109,6 +109,7 @@ The core throws its own exceptions, each with a message written in the code that
 - `LoginFailed`: the provider refused the login, usually the username or password. `CodeRejected` and `PasswordExpired` extend it.
 - `ProviderResponseChanged`: the provider answered in a shape extrato doesn't know. This is usually how a site change shows up.
 - `UnknownProvider`: no provider has that name.
+- `StateNotSaved`: the state store couldn't create its folder or write a value. Its message names the folder, never the value. Coverflex catches it, because its device token only spares the next run a code: the login goes on, and the session warns that the device wasn't remembered.
 
 The commands turn every error into one line on standard error. They print the message of the exceptions above, and of their own `MissingInput`. For an HTTP error they print only the status, as in `Universo answered HTTP 500.`, because Laravel's `RequestException` message includes the response body. When the provider can't be reached, they print `Could not reach <provider>.` (such as `Could not reach Cetelem.`) instead of the connection error, whose message holds the URL. For anything else they print only the exception's class. Under `-v`, an unexpected error also prints its trace, with each frame's file, line and function, but never its arguments. Every string parameter that carries a password, a code or a token is marked `#[\SensitiveParameter]`, so PHP hides it in its own traces too. PHP never prints an object's contents in a trace, so a `Credentials` or `Session` argument is safe there as well.
 
@@ -116,13 +117,13 @@ The commands turn every error into one line on standard error. They print the me
 |---|---|
 | `0` | Success, including an export with no movements |
 | `1` | The provider or the login failed, a credential or a code is needed and there is no terminal, or the `--output` file can't be written |
-| `2` | Bad usage: an unknown provider, format or locale, a bad date, `--from` after `--to`, or `--account` matching no account or more than one |
+| `2` | Bad usage: a missing provider, an unknown provider, option, format or locale, a bad date, `--from` after `--to`, an `--output` folder that doesn't exist or can't be written to, a state folder that can't be created or written to, or `--account` matching no account or more than one |
 
 ## The command line
 
 - [`LogsIn`](../app/Commands/Concerns/LogsIn.php) is the login above. It reads `<PROVIDER>_USERNAME` and `<PROVIDER>_PASSWORD`, prompts for what's missing, and asks for the code at a hidden prompt. Laravel Prompts writes to standard error, so standard output carries only data. Only the demo also reads a code from `EXTRATO_DEMO_CODE`.
 - [`SummarisesErrors`](../app/Commands/Concerns/SummarisesErrors.php) is the one-line summary above.
-- [`ExportCommand`](../app/Commands/ExportCommand.php) checks usage before it logs in or creates a folder. It writes `--output` to a temporary file in the same folder, `0600` from the start, and renames it over the target only once everything has succeeded.
+- [`ExportCommand`](../app/Commands/ExportCommand.php) checks usage before it logs in or creates a folder. That includes the folders it will write to: the `--output` folder must exist and be writable, and the state folder must be writable or creatable, so a bad mount stops the run before a code is typed. It writes `--output` to a temporary file in the same folder, `0600` from the start, and renames it over the target only once everything has succeeded.
 
 ## Adding a provider
 

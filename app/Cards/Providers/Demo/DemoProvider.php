@@ -49,12 +49,12 @@ final class DemoProvider implements Provider
         return new ProviderInfo(self::NAME, 'Demo', CodePolicy::EveryLogin, historyDays: self::HISTORY_DAYS, needsCredentials: false);
     }
 
-    public function login(Credentials $credentials): PendingLogin
+    public function login(#[\SensitiveParameter] Credentials $credentials): PendingLogin
     {
         return new PendingLogin(self::NAME, [], 'the demo; type '.self::CODE);
     }
 
-    public function completeLogin(Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session
+    public function completeLogin(#[\SensitiveParameter] Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session
     {
         if ($code !== self::CODE) {
             throw new CodeRejected('Demo did not accept the code.');
@@ -64,7 +64,7 @@ final class DemoProvider implements Provider
     }
 
     /** @return list<Account> */
-    public function accounts(Session $session): array
+    public function accounts(#[\SensitiveParameter] Session $session): array
     {
         return [
             new Account('DEMO00004321', 'Demo credit …4321'),
@@ -72,7 +72,7 @@ final class DemoProvider implements Provider
         ];
     }
 
-    public function movements(Session $session, Account $account, DateRange $range): MovementBatch
+    public function movements(#[\SensitiveParameter] Session $session, Account $account, DateRange $range): MovementBatch
     {
         $today = CarbonImmutable::now('Europe/Lisbon')->startOfDay();
         $earliest = $today->subDays(self::HISTORY_DAYS);

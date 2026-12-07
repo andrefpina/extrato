@@ -34,12 +34,14 @@ final class FakeProvider implements Provider
     /**
      * @param  list<Account>|(Closure(): list<Account>)|null  $accounts  what accounts() gives, or does; by default one card, …1111
      * @param  (Closure(Account, DateRange): MovementBatch)|null  $movements  what movements() gives, or does; by default no movements
+     * @param  list<string>  $warnings  what its sessions warn of; by default nothing
      */
     public function __construct(
         public readonly StateStore $state = new NullStateStore,
         private readonly CodePolicy $code = CodePolicy::EveryLogin,
         private readonly array|Closure|null $accounts = null,
         private readonly ?Closure $movements = null,
+        private readonly array $warnings = [],
     ) {}
 
     public function info(): ProviderInfo
@@ -51,7 +53,7 @@ final class FakeProvider implements Provider
     {
         $this->credentials = $credentials;
 
-        return $this->code === CodePolicy::Never ? new Session('fake', []) : new PendingLogin('fake', []);
+        return $this->code === CodePolicy::Never ? new Session('fake', [], $this->warnings) : new PendingLogin('fake', []);
     }
 
     public function completeLogin(Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session
@@ -60,7 +62,7 @@ final class FakeProvider implements Provider
             throw new CodeRejected('Fake did not accept the code.');
         }
 
-        return new Session('fake', []);
+        return new Session('fake', [], $this->warnings);
     }
 
     /** @return list<Account> */

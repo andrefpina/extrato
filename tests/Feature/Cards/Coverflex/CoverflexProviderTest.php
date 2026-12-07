@@ -192,6 +192,30 @@ it('logs in with the code alone when Coverflex will not remember the device', fu
         ->and($this->state->get('coverflex.user_agent_token'))->toBeNull();
 });
 
+it('logs in all the same, with a warning naming the folder, when the device token cannot be kept', function () {
+    Http::fake([
+        'https://menhir-api.coverflex.com/api/employee/sessions' => Http::response(['token' => 'jwt-login'], 200),
+        'https://menhir-api.coverflex.com/api/employee/sessions/trust-user-agent' => Http::response(['token' => 'jwt-trusted', 'user_agent_token' => 'device-token-2'], 200),
+    ]);
+    $folder = readOnlyFolder("{$this->parent}/read-only");
+    $coverflex = ($this->coverflex)(new FileStateStore($folder));
+
+    $session = $coverflex->completeLogin($this->credentials, new PendingLogin('coverflex', []), '123456');
+
+    expect($session->data)->toBe(['token' => 'jwt-trusted'])
+        ->and($session->warnings)->toBe(["the device could not be remembered, so the next run asks for a code again. Could not write coverflex.user_agent_token to the state folder {$folder}."])
+        ->and(scandir($folder))->toBe(['.', '..']);
+});
+
+it('has no warning when it keeps the device token', function () {
+    Http::fake([
+        'https://menhir-api.coverflex.com/api/employee/sessions' => Http::response(['token' => 'jwt-login'], 200),
+        'https://menhir-api.coverflex.com/api/employee/sessions/trust-user-agent' => Http::response(['token' => 'jwt-trusted', 'user_agent_token' => 'device-token-2'], 200),
+    ]);
+
+    expect(($this->coverflex)()->completeLogin($this->credentials, new PendingLogin('coverflex', []), '123456')->warnings)->toBe([]);
+});
+
 it('rejects a code Coverflex refuses and remembers nothing', function (int $status, array $body) {
     Http::fake([
         'https://menhir-api.coverflex.com/api/employee/sessions' => Http::response($body, $status),

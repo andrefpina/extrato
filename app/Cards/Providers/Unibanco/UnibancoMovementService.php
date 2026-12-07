@@ -10,7 +10,7 @@ final class UnibancoMovementService extends AbstractUnibancoService
 {
     public function __construct(private readonly UnibancoPageParser $parser) {}
 
-    public function cardId(CookieJar $jar): string
+    public function cardId(#[\SensitiveParameter] CookieJar $jar): string
     {
         $response = $this->browser($jar)->get('/area-cliente');
 
@@ -26,7 +26,7 @@ final class UnibancoMovementService extends AbstractUnibancoService
      *
      * @return list<array<string, string>>
      */
-    public function fetch(CookieJar $jar, string $cardId, CarbonInterface $from, CarbonInterface $to): array
+    public function fetch(#[\SensitiveParameter] CookieJar $jar, string $cardId, CarbonInterface $from, CarbonInterface $to): array
     {
         $response = $this->browser($jar)->get('/SearchMovements/DoSearch', [
             'value' => $cardId,

@@ -6,6 +6,7 @@ use App\Cards\Exceptions\UnknownProvider;
 use App\Cards\ProviderRegistry;
 use App\Commands\Concerns\LogsIn;
 use App\Commands\Concerns\SummarisesErrors;
+use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
@@ -34,23 +35,27 @@ final class AccountsCommand extends Command
 
     public function handle(ProviderRegistry $registry): int
     {
+        // Bad usage, a state folder that can't be written to included, ends
+        // the run before login is tried.
         try {
             $info = $this->providerInfo($registry);
-        } catch (UnknownProvider $e) {
+            $state = $this->stateStore();
+        } catch (UnknownProvider|InvalidArgumentException $e) {
             $this->note($e->getMessage());
 
             return self::INVALID;
         }
 
         try {
-            $provider = $registry->make($this->argument('provider'), $this->stateStore());
+            $provider = $registry->make($this->argument('provider'), $state);
             $accounts = $provider->accounts($this->logIn($provider));
         } catch (Throwable $e) {
             return $this->failed($e, $info);
         }
 
+        // Even under -q, which quiets messages, not data.
         foreach ($accounts as $account) {
-            $this->output->writeln($account->label, OutputInterface::OUTPUT_RAW);
+            $this->output->writeln($account->label, OutputInterface::OUTPUT_RAW | OutputInterface::VERBOSITY_QUIET);
         }
 
         return self::SUCCESS;

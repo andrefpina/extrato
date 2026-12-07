@@ -101,7 +101,7 @@ docker run --rm -it -e CETELEM_USERNAME -e CETELEM_PASSWORD \
   ghcr.io/andrefpina/extrato export cetelem --from 2026-11-01 --to 2026-11-30 --output /out/november.csv
 ```
 
-`--user` runs the container as you. Without it, the container runs as uid 10001, which on Linux can't write to your folder.
+`--user` runs the container as you. Without it, the container runs as uid 10001, which on Linux can't write to your folder, and extrato stops before it logs in, naming the folder.
 
 ## Formats
 
@@ -240,7 +240,7 @@ docker run --rm -it -e COVERFLEX_USERNAME -e COVERFLEX_PASSWORD \
   ghcr.io/andrefpina/extrato export coverflex
 ```
 
-On Linux, the folder must be writable by uid 10001, the image's user. Either give it to that user with `sudo chown 10001 ~/.config/extrato`, or add `--user "$(id -u):$(id -g)"` to run the container as you.
+On Linux, the folder must be writable by uid 10001, the image's user. Either give it to that user with `sudo chown 10001 ~/.config/extrato`, or add `--user "$(id -u):$(id -g)"` to run the container as you. Otherwise extrato stops before it logs in, naming the folder, so you don't type a code for nothing.
 
 The token is written to `coverflex.user_agent_token`, readable by its owner only (`0600`). When extrato creates the folder, it makes it `0700`. Delete the file to make extrato forget the device.
 

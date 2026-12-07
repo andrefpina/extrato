@@ -96,6 +96,24 @@ function terminal(bool $interactive): void
 }
 
 /**
+ * Makes an empty folder its owner can read but not write to, and returns
+ * its path. Skips the test when the folder is writable all the same, as
+ * every folder is to root.
+ */
+function readOnlyFolder(string $path): string
+{
+    mkdir($path, 0700, true);
+    chmod($path, 0500);
+    clearstatcache();
+
+    if (is_writable($path)) {
+        test()->markTestSkipped('This user can write to a read-only folder.');
+    }
+
+    return $path;
+}
+
+/**
  * Unsets the environment variables the commands read, so a test neither
  * inherits them from the shell nor leaves them to the next test.
  */

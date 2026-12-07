@@ -43,7 +43,7 @@ final class UnibancoProvider implements Provider
     /**
      * Every run logs in from scratch; the session holds the cookie jar.
      */
-    public function login(Credentials $credentials): Session
+    public function login(#[\SensitiveParameter] Credentials $credentials): Session
     {
         return new Session(self::NAME, ['jar' => $this->auth->login($credentials)]);
     }
@@ -51,35 +51,49 @@ final class UnibancoProvider implements Provider
     /**
      * @throws LogicException always: login() never returns a pending login
      */
-    public function completeLogin(Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session
+    public function completeLogin(#[\SensitiveParameter] Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session
     {
         throw new LogicException('This provider never asks for a code, so it has no login to complete.');
     }
 
     /** @return list<Account> */
-    public function accounts(Session $session): array
+    public function accounts(#[\SensitiveParameter] Session $session): array
     {
         return [new Account($this->movementService->cardId($this->jar($session)), 'Unibanco card')];
     }
 
-    public function movements(Session $session, Account $account, DateRange $range): MovementBatch
+    /**
+     * The site is asked for the range only, and only the movements whose
+     * date is in it are kept all the same.
+     */
+    public function movements(#[\SensitiveParameter] Session $session, Account $account, DateRange $range): MovementBatch
     {
-        $rows = $this->movementService->fetch($this->jar($session), $account->id, $range->from, $range->to);
+        $movements = [];
 
-        return new MovementBatch(array_map(fn (array $row): Movement => new Movement(
-            provider: self::NAME,
-            account: $account->label,
-            date: $this->date($row),
-            description: Str::squish($row['Descritivo'] ?? ''),
-            details: null,
-            amount: Amount::fromCents($this->cents($row, 'CreditoDouble') - $this->cents($row, 'DebitoDouble')),
-            currency: 'EUR',
-            settled: ($row['Tipo'] ?? '') === 'isFirm',
-            id: null,
-        ), $rows));
+        foreach ($this->movementService->fetch($this->jar($session), $account->id, $range->from, $range->to) as $row) {
+            $date = $this->date($row);
+
+            if (! $range->contains($date)) {
+                continue;
+            }
+
+            $movements[] = new Movement(
+                provider: self::NAME,
+                account: $account->label,
+                date: $date->toDateString(),
+                description: Str::squish($row['Descritivo'] ?? ''),
+                details: null,
+                amount: Amount::fromCents($this->cents($row, 'CreditoDouble') - $this->cents($row, 'DebitoDouble')),
+                currency: 'EUR',
+                settled: ($row['Tipo'] ?? '') === 'isFirm',
+                id: null,
+            );
+        }
+
+        return new MovementBatch($movements);
     }
 
-    private function jar(Session $session): CookieJar
+    private function jar(#[\SensitiveParameter] Session $session): CookieJar
     {
         $jar = $session->data['jar'] ?? null;
 
@@ -91,11 +105,11 @@ final class UnibancoProvider implements Provider
     }
 
     /**
-     * The movement's `Data`, written YYYYMMDD, as a Lisbon date.
+     * The movement's `Data`, written YYYYMMDD, as a day in Lisbon.
      *
      * @param  array<string, string>  $row
      */
-    private function date(array $row): string
+    private function date(array $row): CarbonImmutable
     {
         $value = $row['Data'] ?? '';
 
@@ -113,7 +127,7 @@ final class UnibancoProvider implements Provider
             throw $this->unreadable('date');
         }
 
-        return $date->toDateString();
+        return $date;
     }
 
     /**

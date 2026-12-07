@@ -22,6 +22,9 @@ RUN php extrato app:build extrato --build-version="${VERSION:-dev}"
 # Stage 2: the PHAR, PHP with intl, and a user that isn't root.
 FROM php:8.4-cli-alpine
 
+LABEL org.opencontainers.image.source="https://github.com/andrefpina/extrato" \
+      org.opencontainers.image.description="Export card movements from Portuguese providers as JSON, CSV, TSV or Markdown."
+
 # icu-data-full has every locale's data, so --locale pt-PT works; Alpine's
 # default icu-data-en has English only.
 RUN apk add --no-cache icu-libs icu-data-full \

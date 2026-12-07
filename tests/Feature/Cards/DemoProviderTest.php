@@ -9,6 +9,7 @@ use App\Cards\Movement;
 use App\Cards\PendingLogin;
 use App\Cards\ProviderInfo;
 use App\Cards\ProviderRegistry;
+use App\Cards\Providers\Demo\DemoProvider;
 use App\Cards\Session;
 use App\Cards\State\NullStateStore;
 use Carbon\CarbonImmutable;
@@ -109,3 +110,13 @@ it('returns the synthetic movements, dated from today', function () {
         ['provider' => 'demo', 'account' => 'Demo debit …8765', 'date' => '2026-10-27', 'description' => 'Old movement', 'details' => null, 'amount' => '-5.00', 'currency' => 'EUR', 'settled' => true, 'id' => 'demo-6'],
     ]);
 });
+
+it('marks every parameter carrying a secret as sensitive', function (string $class, string $method, string $parameter) {
+    expect((new ReflectionParameter([$class, $method], $parameter))->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+})->with([
+    'login credentials' => [DemoProvider::class, 'login', 'credentials'],
+    'complete login credentials' => [DemoProvider::class, 'completeLogin', 'credentials'],
+    'complete login code' => [DemoProvider::class, 'completeLogin', 'code'],
+    'accounts session' => [DemoProvider::class, 'accounts', 'session'],
+    'movements session' => [DemoProvider::class, 'movements', 'session'],
+]);

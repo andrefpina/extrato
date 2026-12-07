@@ -86,3 +86,13 @@ it('is shared across the application', function () {
 
     expect(app(ProviderRegistry::class)->make('fake', new NullStateStore)->info()->name)->toBe('fake');
 });
+
+it('marks every parameter of the provider contract carrying a secret as sensitive', function (string $method, string $parameter) {
+    expect((new ReflectionParameter([Provider::class, $method], $parameter))->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+})->with([
+    'login credentials' => ['login', 'credentials'],
+    'complete login credentials' => ['completeLogin', 'credentials'],
+    'complete login code' => ['completeLogin', 'code'],
+    'accounts session' => ['accounts', 'session'],
+    'movements session' => ['movements', 'session'],
+]);
