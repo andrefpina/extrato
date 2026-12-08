@@ -268,7 +268,7 @@ Standard output and standard error stay apart with the PHAR, so `php extrato.pha
 
 extrato uses the providers' internal APIs, and providers change their sites without notice. When one does, extrato stops working for that provider until someone updates it. You will see a one-line error such as `Coverflex: the login answered without a token.` or `Universo answered HTTP 500.`
 
-Please open an issue with the command you ran and the message, but never your credentials or your movements. A pull request is the fastest fix: [docs/adding-a-provider.md](docs/adding-a-provider.md) shows how to look at a provider's traffic safely and test a change against synthetic data. Fixes depend on someone with an account at that provider having the time.
+To report it or fix it, see [Contributing](#contributing). [docs/adding-a-provider.md](docs/adding-a-provider.md) shows how to look at a provider's traffic safely and test a fix against synthetic data. A fix depends on someone with an account at that provider having the time.
 
 ## How it's built
 
@@ -279,6 +279,21 @@ Please open an issue with the command you ran and the message, but never your cr
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 extrato is written in PHP 8.4 with Laravel Zero. The tests never reach the network, and every fixture is made up. CI runs Pint, Larastan at its highest level, the Pest suite (which also runs this README's examples), a build of the Docker image, a secret scan and a link check. The provider code comes from the author's own earlier private tool.
+
+## Contributing
+
+Contributions are welcome, and the most useful one is a fix after a provider changes its site.
+
+To report a bug, open an issue with the command you ran, the error message and what `extrato --version` prints, but never your credentials or your movements. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, not in a public issue.
+
+To change the code, fork the repository, make a branch and open a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the commit style and the rules, such as no real data and tests first. Before you push, run:
+
+```bash
+composer install
+composer check
+```
+
+To add a provider, follow [docs/adding-a-provider.md](docs/adding-a-provider.md).
 
 ## License
 
