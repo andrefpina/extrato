@@ -32,7 +32,7 @@ That summary becomes the provider's docs page, at the level of "what happens", n
 Tests never use real responses. Write each fixture by hand, with the same shape as the real response and values you made up: names, card and account numbers, tokens, amounts and dates. Don't copy a real response and edit it, since one missed field is a leak.
 
 - JSON answers go straight into `Http::fake()` in the test, as in [`CetelemProviderTest`](../tests/Feature/Cards/Cetelem/CetelemProviderTest.php).
-- HTML pages go in `tests/Fixtures/<provider>/`, as in [`tests/Fixtures/unibanco`](../tests/Fixtures/unibanco).
+- HTML pages go in `tests/Fixtures/<provider>/`.
 
 Every test runs with `Http::preventStrayRequests()`, so a request that isn't faked fails the test instead of reaching the provider. gitleaks scans every commit, in CI and in the pre-commit hook, but it only finds what looks like a secret. Reviewing your fixtures line by line is still your job.
 

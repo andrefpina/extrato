@@ -92,8 +92,8 @@ it('asks for a code until the device is remembered and has no known history limi
     expect(($this->coverflex)()->info())->toEqual(new ProviderInfo('coverflex', 'Coverflex', CodePolicy::UntilDeviceRemembered, null));
 });
 
-it('is registered right after unibanco', function () {
-    expect(array_slice(app(ProviderRegistry::class)->names(), 0, 3))->toBe(['demo', 'unibanco', 'coverflex']);
+it('is registered right after the demo', function () {
+    expect(array_slice(app(ProviderRegistry::class)->names(), 0, 2))->toBe(['demo', 'coverflex']);
 });
 
 it('logs in without a code when the device is remembered', function () {

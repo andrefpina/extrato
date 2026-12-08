@@ -116,7 +116,7 @@ it('asks for a code on every login and serves 89 days of history', function () {
 });
 
 it('is registered right after coverflex', function () {
-    expect(array_slice(app(ProviderRegistry::class)->names(), 0, 4))->toBe(['demo', 'unibanco', 'coverflex', 'universo']);
+    expect(array_slice(app(ProviderRegistry::class)->names(), 0, 3))->toBe(['demo', 'coverflex', 'universo']);
 });
 
 it('logs in without a code when Universo answers with a token', function () {

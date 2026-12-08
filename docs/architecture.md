@@ -81,7 +81,7 @@ sequenceDiagram
     Export->>User: the movements, on standard output
 ```
 
-When no code is needed, `login()` returns the `Session` at once and the prompt is skipped. Unibanco always does this, and so does Coverflex once it remembers the device.
+When no code is needed, `login()` returns the `Session` at once and the prompt is skipped. Coverflex does this once it remembers the device.
 
 ### Why the pending login can be serialised
 
@@ -91,7 +91,7 @@ So a login doesn't have to finish in the process that started it. A program that
 
 `completeLogin()` takes the credentials again, because Universo and Coverflex check the code by logging in again with it. The process that finishes the login gets them from its own source.
 
-The `Session` has no array form, and doesn't need one. It holds a token, or Unibanco's cookie jar, and lives only as long as the run. It can also hold warnings, for what went wrong without stopping the login, such as a Coverflex device token that couldn't be kept. The command line writes them on standard error.
+The `Session` has no array form, and doesn't need one. It holds a token and lives only as long as the run. It can also hold warnings, for what went wrong without stopping the login, such as a Coverflex device token that couldn't be kept. The command line writes them on standard error.
 
 ## State between runs
 
@@ -131,7 +131,7 @@ A provider is a class in `app/Cards/Providers/<Name>/` that implements `Provider
 
 ## Tests
 
-- Every test runs with `Http::preventStrayRequests()`, so a request that isn't faked fails the test. Provider tests use `Http::fake` with made-up responses, and the Unibanco tests use made-up HTML pages.
+- Every test runs with `Http::preventStrayRequests()`, so a request that isn't faked fails the test. Provider tests use `Http::fake` with made-up responses.
 - Golden files in `tests/Fixtures/golden/` hold the demo's export in every format, and in CSV, TSV and Markdown with `pt-PT`, byte for byte.
 - The demo's JSON is validated against [`movement.schema.json`](movement.schema.json).
 - Process tests run `php extrato` as a user would, with no terminal, and check standard output, standard error and the exit code.

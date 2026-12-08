@@ -21,9 +21,6 @@ return [
         'cetelem' => [
             'base_url' => 'https://hb.cetelem.pt',
         ],
-        'unibanco' => [
-            'base_url' => 'https://homebanking.unibanco.pt',
-        ],
     ],
 
 ];

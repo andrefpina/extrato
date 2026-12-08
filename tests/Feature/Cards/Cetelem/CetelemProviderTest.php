@@ -122,7 +122,7 @@ it('asks for a code on every login and has no history limit', function () {
 });
 
 it('is registered right after universo', function () {
-    expect(array_slice(app(ProviderRegistry::class)->names(), 0, 5))->toBe(['demo', 'unibanco', 'coverflex', 'universo', 'cetelem']);
+    expect(array_slice(app(ProviderRegistry::class)->names(), 0, 4))->toBe(['demo', 'coverflex', 'universo', 'cetelem']);
 });
 
 it('keeps the hash the code is checked against in the pending login', function () {

@@ -10,7 +10,7 @@ The [JSON Schema](movement.schema.json) describes the JSON output, and the test 
 
 | Column | JSON type | Meaning |
 |---|---|---|
-| `provider` | string | The provider's name, as `extrato providers` lists it: `coverflex`, `universo`, `cetelem`, `unibanco` or `demo`. |
+| `provider` | string | The provider's name, as `extrato providers` lists it: `coverflex`, `universo`, `cetelem` or `demo`. |
 | `account` | string | The label of the card or account, as `extrato accounts` lists it. Any number in it is masked to its last 4 digits, as in `…1234`. |
 | `date` | string, `YYYY-MM-DD` | The day the provider shows for the movement, in Lisbon time. |
 | `description` | string | Who the movement was with, such as the merchant. |
@@ -22,7 +22,7 @@ The [JSON Schema](movement.schema.json) describes the JSON output, and the test 
 
 `amount` is a string, not a number, so a JSON reader can't turn it into a binary floating-point number and lose a cent.
 
-Movements come account by account, in the order `extrato accounts` lists the accounts. Within an account, they keep the order the provider gave them. Two rows can be identical: Unibanco lists two equal purchases on the same day as two movements, with no `id` to tell them apart, and extrato keeps both. A program that imports the file should not drop rows as duplicates.
+Movements come account by account, in the order `extrato accounts` lists the accounts. Within an account, they keep the order the provider gave them. If a provider lists two identical movements, extrato keeps both. A program that imports the file should not drop rows as duplicates.
 
 ### What each provider puts in each column
 
@@ -31,10 +31,9 @@ Movements come account by account, in the order `extrato accounts` lists the acc
 | Coverflex | `Meal` | The merchant, else Coverflex's own description | The subcategory | `true` once Coverflex confirms it | Coverflex's ID |
 | Universo | The account type and its last 4 digits, such as `CREDIT …1234` | The merchant, else `Universo` | The transaction group | `true` once the movement has cleared | Universo's ID |
 | Cetelem | The card's name and the contract's last 4 digits | The movement's label, without its "Utilização…:" prefix | The payment type | Always `true` | Cetelem's ID |
-| Unibanco | `Unibanco card` | The movement's description, with spaces collapsed | Always null | `true` once the movement is firm | Always null |
 | demo | `Demo credit …4321` or `Demo debit …8765` | Made up | Made up, or null | `false` for one movement | `demo-1` to `demo-6` |
 
-The provider pages say more about where these come from: [Coverflex](providers/coverflex.md), [Universo](providers/universo.md), [Cetelem](providers/cetelem.md), [Unibanco](providers/unibanco.md) and [the demo](providers/demo.md).
+The provider pages say more about where these come from: [Coverflex](providers/coverflex.md), [Universo](providers/universo.md), [Cetelem](providers/cetelem.md) and [the demo](providers/demo.md).
 
 ## Formats
 
