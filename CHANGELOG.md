@@ -4,6 +4,8 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Removed
 
 - The Unibanco provider, because Unibanco cards have moved to Novobanco.
@@ -30,5 +32,6 @@ The first release.
 - CI: Pint, Larastan at level max, Pest (including the README's examples), the Docker image with the demo run in it, a gitleaks secret scan and a Markdown link check. A gitleaks pre-commit hook.
 - Documentation: the README, the output format, the architecture, adding a provider, a page per provider, CONTRIBUTING and SECURITY.
 
-[Unreleased]: https://github.com/andrefpina/extrato/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/andrefpina/extrato/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/andrefpina/extrato/releases/tag/v0.2.0
 [0.1.0]: https://github.com/andrefpina/extrato/releases/tag/v0.1.0
