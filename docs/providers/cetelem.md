@@ -41,4 +41,4 @@ One account per card contract of the login. Each is labelled with the name Cetel
 - **Paging.** Cetelem lists a contract's movements newest first, a page at a time. extrato reads pages until one reaches back past the start of the range, then keeps the movements whose Lisbon date is in it.
 - **Amounts** come written as Cetelem shows them, such as `-1.234,56€`, and are read into cents. An amount with more than two decimals is treated as a changed response.
 - **Description** is the movement's label without its "Utilização…:" prefix, with spaces collapsed. **Details** is the payment type. **ID** is Cetelem's own.
-- **Settled** is always `true`.
+- **Settled** is `true` once Cetelem has posted the movement. A posted movement's ID is 20 digits starting with `20`, as it starts with the day it was posted. A card hold has another kind of ID, and is exported with **settled** `false`. When the hold settles, Cetelem drops it and lists the charge again under a new, posted ID, so a program that imports by ID sees the hold go and a new movement come.

@@ -4,6 +4,10 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- Cetelem: card holds are exported with `settled` set to `false`. Only a movement Cetelem has posted, whose ID is 20 digits starting with `20`, is `true`. Before, every movement was `true`.
+
 ## [0.2.1] - 2026-12-27
 
 ### Fixed

@@ -30,7 +30,7 @@ Movements come account by account, in the order `extrato accounts` lists the acc
 |---|---|---|---|---|---|
 | Coverflex | `Meal` | The merchant, else Coverflex's own description | The subcategory | `true` once Coverflex confirms it | Coverflex's ID |
 | Universo | The account type and its last 4 digits, such as `CREDIT …1234` | The merchant, else `Universo` | The transaction group | `true` once the movement has cleared | Universo's ID |
-| Cetelem | The card's name and the contract's last 4 digits | The movement's label, without its "Utilização…:" prefix | The payment type | Always `true` | Cetelem's ID |
+| Cetelem | The card's name and the contract's last 4 digits | The movement's label, without its "Utilização…:" prefix | The payment type | `true` once Cetelem has posted the movement; `false` for a card hold | Cetelem's ID, which a hold doesn't keep once it is posted |
 | demo | `Demo credit …4321` or `Demo debit …8765` | Made up | Made up, or null | `false` for one movement | `demo-1` to `demo-6` |
 
 The provider pages say more about where these come from: [Coverflex](providers/coverflex.md), [Universo](providers/universo.md), [Cetelem](providers/cetelem.md) and [the demo](providers/demo.md).

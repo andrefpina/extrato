@@ -66,7 +66,7 @@ afterEach(function () {
 });
 
 /**
- * A card movement: 2026-09-30 23:00 UTC, which is the first of October in Lisbon.
+ * A posted card movement: 2026-09-30 23:00 UTC, which is the first of October in Lisbon.
  *
  * @param  array<string, mixed>  $overrides
  * @return array<string, mixed>
@@ -78,7 +78,7 @@ function cetelemRow(array $overrides = []): array
         'transactionDate' => 1790809200000,
         'valueDate' => 1790809200000,
         'transactionAmount' => '-12,34€',
-        'transactionId' => '12345678901234567890',
+        'transactionId' => '20261001000000000001',
         'paymentTypeDescription' => 'Compra',
     ], $overrides);
 }
@@ -220,9 +220,28 @@ it('maps a movement', function () {
         'amount' => '-12.34',
         'currency' => 'EUR',
         'settled' => true,
-        'id' => '12345678901234567890',
+        'id' => '20261001000000000001',
     ]);
 });
+
+it('marks a movement settled only once Cetelem has posted it, and keeps a hold as not settled', function (string|int $transactionId, bool $settled) {
+    $movements = ($this->movementsOf)([cetelemRow(['transactionId' => $transactionId])])->movements;
+
+    expect($movements)->toHaveCount(1)
+        ->and($movements[0]->id)->toBe((string) $transactionId)
+        ->and($movements[0]->settled)->toBe($settled);
+})->with([
+    'a posted purchase' => ['20261001093015000001', true],
+    'a posted payment' => ['20261102000000000002', true],
+    'a hold starting BL' => ['BL000011112222', false],
+    'a hold starting BM' => ['BM000033334444', false],
+    'a hold of 14 digits' => ['00001234567890', false],
+    '20 digits not starting with 20' => ['21261001093015000001', false],
+    '19 digits starting with 20' => ['2026100109301500000', false],
+    '21 digits starting with 20' => ['202610010930150000011', false],
+    'a posted id and a line break' => ["20261001093015000001\n", false],
+    'a number' => [123456, false],
+]);
 
 it('reads the amount with a comma as the decimal mark', function (string $transactionAmount, string $amount) {
     expect(($this->movementsOf)([cetelemRow(['transactionAmount' => $transactionAmount])])->movements[0]->amount)->toBe($amount);
@@ -257,7 +276,7 @@ it('dates a movement by its Lisbon day and filters the range by it', function ()
     $startingOctober1 = new DateRange(CarbonImmutable::parse('2026-10-01', 'Europe/Lisbon'), CarbonImmutable::parse('2026-10-20', 'Europe/Lisbon'));
 
     expect(($this->datesOf)([cetelemRow()], $endingSeptember30))->toBe([])
-        ->and(($this->datesOf)([cetelemRow()], $startingOctober1))->toBe([['12345678901234567890', '2026-10-01']]);
+        ->and(($this->datesOf)([cetelemRow()], $startingOctober1))->toBe([['20261001000000000001', '2026-10-01']]);
 });
 
 it('leaves out movements dated outside the range', function () {
