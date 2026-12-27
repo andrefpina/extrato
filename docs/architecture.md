@@ -108,6 +108,7 @@ The core throws its own exceptions, each with a message written in the code that
 
 - `LoginFailed`: the provider refused the login, usually the username or password. `CodeRejected` and `PasswordExpired` extend it.
 - `ProviderResponseChanged`: the provider answered in a shape extrato doesn't know. This is usually how a site change shows up.
+- `ProviderUnderMaintenance`: the provider says it is down for maintenance, as Universo does with its maintenance page. It isn't a `LoginFailed`: the same login should work later.
 - `UnknownProvider`: no provider has that name.
 - `StateNotSaved`: the state store couldn't create its folder or write a value. Its message names the folder, never the value. The commands catch it when the folder can't be created, and Coverflex when a value can't be written, because its device token only spares the next run a code: the run goes on, with a warning that the device can't be, or wasn't, remembered.
 

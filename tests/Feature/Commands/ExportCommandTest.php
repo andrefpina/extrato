@@ -5,6 +5,7 @@ use App\Cards\CodePolicy;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\LoginFailed;
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\ProviderUnderMaintenance;
 use App\Cards\ProviderRegistry;
 use App\Commands\MissingInput;
 use Carbon\CarbonImmutable;
@@ -456,6 +457,7 @@ it('sums up an error from movements() in one line', function (Throwable $error, 
     'no connection, never with its message' => [new ConnectionException('cURL error 6: S3cret!'), 'Could not reach Fake.'],
     'a refused login' => [new LoginFailed('Fake wants a new password.'), 'Fake: Fake wants a new password.'],
     'a changed response' => [new ProviderResponseChanged('Fake answered without its movements.'), 'Fake: Fake answered without its movements.'],
+    'maintenance' => [new ProviderUnderMaintenance('under maintenance; try again later.'), 'Fake: under maintenance; try again later.'],
     'missing input' => [MissingInput::code('Fake'), 'Fake: Fake sent a code; run with a terminal (docker run -it …) to type it.'],
     'anything else, never with its message' => [new RuntimeException('S3cret!'), 'Fake: unexpected error (RuntimeException)'],
 ]);
@@ -467,6 +469,15 @@ it('sums up an error from accounts() in one line', function () {
 
     expect($tester->getStatusCode())->toBe(1)
         ->and($tester->getErrorOutput())->toBe("Could not reach Fake.\n");
+});
+
+it('shows no trace for maintenance under -v', function () {
+    $this->fakeMovements = fn () => throw new ProviderUnderMaintenance('under maintenance; try again later.');
+
+    $tester = runCommand('export', ['provider' => 'fake'], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]);
+
+    expect($tester->getStatusCode())->toBe(1)
+        ->and($tester->getErrorOutput())->toBe("Fake: under maintenance; try again later.\n");
 });
 
 it('shows the trace of an unexpected error under -v, still without its message', function () {

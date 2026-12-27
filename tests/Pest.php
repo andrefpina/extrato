@@ -7,6 +7,7 @@ use App\Cards\ProviderRegistry;
 use App\Cards\State\NullStateStore;
 use App\Cli\Terminal;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Laravel\Prompts\Prompt;
@@ -172,4 +173,17 @@ function unsetEnvironment(): void
     foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'EXTRATO_LOCALE', 'FAKE_USERNAME', 'FAKE_PASSWORD', 'COVERFLEX_USERNAME', 'COVERFLEX_PASSWORD'] as $name) {
         putenv($name);
     }
+}
+
+/**
+ * The page Universo answers every URL with while it is down for
+ * maintenance: HTML, with an error status.
+ */
+function universoMaintenancePage(int $status = 403): PromiseInterface
+{
+    return Http::response(
+        (string) file_get_contents(base_path('tests/Fixtures/universo/maintenance.html')),
+        $status,
+        ['Content-Type' => 'text/html; charset=UTF-8'],
+    );
 }

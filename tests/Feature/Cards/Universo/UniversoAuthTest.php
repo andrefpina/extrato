@@ -4,6 +4,7 @@ use App\Cards\Credentials;
 use App\Cards\Exceptions\CodeRejected;
 use App\Cards\Exceptions\LoginFailed;
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\ProviderUnderMaintenance;
 use App\Cards\Providers\Universo\AuthContext;
 use App\Cards\Providers\Universo\UniversoAuthService;
 use Illuminate\Http\Client\Request;
@@ -247,3 +248,91 @@ it('fails when the login answers with a status it does not know', function () {
 
     app(UniversoAuthService::class)->attemptLogin($this->credentials);
 })->throws(ProviderResponseChanged::class, 'the login answered with an unexpected status.');
+
+/**
+ * Fakes the availability check and the login as answering with a token,
+ * except that the request to $path answers with $answer.
+ */
+function fakeUniversoAnswerAt(string $path, mixed $answer): void
+{
+    Http::fake(function (Request $request) use ($path, $answer) {
+        if (str_contains($request->url(), $path)) {
+            return $answer;
+        }
+
+        return Http::response(['accessToken' => 'token-abc'], 200);
+    });
+}
+
+/**
+ * The maintenance page with its title replaced by $title.
+ */
+function universoMaintenanceTitled(string $title): string
+{
+    return (string) preg_replace('/<title>.*<\/title>/', "<title>{$title}</title>", (string) file_get_contents(base_path('tests/Fixtures/universo/maintenance.html')));
+}
+
+it('reports maintenance when Universo answers a login request with its maintenance page', function (string $path, int $status) {
+    fakeUniversoAnswerAt($path, universoMaintenancePage($status));
+
+    expect(fn () => app(UniversoAuthService::class)->attemptLogin($this->credentials))
+        ->toThrow(fn (ProviderUnderMaintenance $e) => expect($e)->not->toBeInstanceOf(LoginFailed::class)
+            ->and($e->getMessage())->toBe('under maintenance; try again later.'));
+})->with([
+    'the availability check' => ['/hb/api/token'],
+    'the login' => ['/api/v2/identity/users/security/login'],
+])->with([403, 503]);
+
+it('reports maintenance whatever the case of the title or the content type, and with entities in the title', function (string $title, string $contentType) {
+    fakeUniversoAnswerAt('/api/v2/identity/users/security/login', Http::response(universoMaintenanceTitled($title), 403, ['Content-Type' => $contentType]));
+
+    app(UniversoAuthService::class)->attemptLogin($this->credentials);
+})->with([
+    'upper case' => ['SERVIÇO EM MANUTENÇÃO', 'TEXT/HTML'],
+    'entities' => ['Servi&ccedil;o em manuten&ccedil;&atilde;o', 'text/html'],
+    'numeric entities' => ['Em manuten&#231;&#xE3;o', 'text/html; charset=UTF-8'],
+])->throws(ProviderUnderMaintenance::class, 'under maintenance; try again later.');
+
+it('reports maintenance with the code too, not a rejected code', function () {
+    fakeUniversoAnswerAt('/api/v2/identity/users/security/login', universoMaintenancePage());
+
+    app(UniversoAuthService::class)->attemptLogin($this->credentials, '123456', new AuthContext('op-1', 'server-secret', 'login-1'));
+})->throws(ProviderUnderMaintenance::class);
+
+it('still takes a JSON 403 at the login for refused credentials', function () {
+    fakeUniversoAnswerAt('/api/v2/identity/users/security/login', Http::response(['error' => 'invalid'], 403));
+
+    app(UniversoAuthService::class)->attemptLogin($this->credentials);
+})->throws(LoginFailed::class, 'the username or password was not accepted.');
+
+it('handles any other HTML error page as before', function (string $path, string $exception) {
+    $forbidden = '<!DOCTYPE html><html><head><title>Acesso negado | Exemplo</title></head>'
+        .'<body><h1>Acesso negado.</h1><p>Se o serviço estiver em manutenção, tente mais tarde.</p></body></html>';
+    fakeUniversoAnswerAt($path, Http::response($forbidden, 403, ['Content-Type' => 'text/html; charset=UTF-8']));
+
+    expect(fn () => app(UniversoAuthService::class)->attemptLogin($this->credentials))->toThrow($exception);
+})->with([
+    'the availability check' => ['/hb/api/token', RequestException::class],
+    'the login' => ['/api/v2/identity/users/security/login', LoginFailed::class],
+]);
+
+it('does not report maintenance for a page without a title', function () {
+    fakeUniversoAnswerAt('/hb/api/token', Http::response('<html><body><h1>Em manutenção</h1></body></html>', 503, ['Content-Type' => 'text/html']));
+
+    app(UniversoAuthService::class)->attemptLogin($this->credentials);
+})->throws(RequestException::class);
+
+it('does not report maintenance for the maintenance page with a successful status', function () {
+    fakeUniversoAnswerAt('/hb/api/token', universoMaintenancePage(200));
+
+    expect(app(UniversoAuthService::class)->attemptLogin($this->credentials))->toBe('token-abc');
+});
+
+it('does not report maintenance for an error that is not HTML, even with the maintenance title', function (string $path, string $exception) {
+    fakeUniversoAnswerAt($path, Http::response(file_get_contents(base_path('tests/Fixtures/universo/maintenance.html')), 403, ['Content-Type' => 'text/plain; charset=UTF-8']));
+
+    expect(fn () => app(UniversoAuthService::class)->attemptLogin($this->credentials))->toThrow($exception);
+})->with([
+    'the availability check' => ['/hb/api/token', RequestException::class],
+    'the login' => ['/api/v2/identity/users/security/login', LoginFailed::class],
+]);

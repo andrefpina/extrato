@@ -215,6 +215,28 @@ it('refuses a pending login that lost the challenge, before sending anything', f
     'no login id' => [['operation_id' => 'op-1', 'server_secret' => 'server-secret-1']],
 ]);
 
+it('ends a login during maintenance at the command with one line and exit code 1', function () {
+    unsetEnvironment();
+    putenv('UNIVERSO_USERNAME=synthetic-username');
+    putenv('UNIVERSO_PASSWORD=synthetic-password');
+    terminal(true);
+    Http::fake(['https://my.universo.pt/*' => universoMaintenancePage()]);
+
+    try {
+        $tester = runCommand('export', ['provider' => 'universo']);
+    } finally {
+        unsetEnvironment();
+        putenv('UNIVERSO_USERNAME');
+        putenv('UNIVERSO_PASSWORD');
+    }
+
+    expect($tester->getStatusCode())->toBe(1)
+        ->and($tester->getDisplay())->toBe('')
+        ->and($tester->getErrorOutput())->toBe("Universo: under maintenance; try again later.\n");
+
+    Http::assertSentCount(1);
+});
+
 it('labels each account with its type and the last 4 digits of its number', function () {
     Http::fake([
         'https://my.universo.pt/api/v1/subscriptions' => Http::response(['data' => [[

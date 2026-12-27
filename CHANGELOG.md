@@ -8,6 +8,7 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 
 - Universo: logging in works again. Universo moved its login, and the old address answered HTTP 404.
 - Universo: a password or code that Universo refuses with HTTP 400 stops the run with `Universo: the username or password was not accepted.` or `Universo: the code was not accepted.`, instead of `Universo answered HTTP 400.`
+- Universo: while Universo is down for maintenance, the run stops with `Universo: under maintenance; try again later.`, instead of a refused login or `Universo answered HTTP 403.`
 
 ## [0.2.0] - 2026-12-08
 
