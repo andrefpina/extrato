@@ -28,6 +28,9 @@ final class FakeProvider implements Provider
     /** The credentials login() was given, null until it is called. */
     public ?Credentials $credentials = null;
 
+    /** The code completeLogin() was given, null until it is called. */
+    public ?string $codeGiven = null;
+
     /** @var list<DateRange> the ranges movements() was asked for, in order */
     public array $ranges = [];
 
@@ -56,9 +59,15 @@ final class FakeProvider implements Provider
         return $this->code === CodePolicy::Never ? new Session('fake', [], $this->warnings) : new PendingLogin('fake', []);
     }
 
+    /**
+     * Accepts CODE, or no code at all when the login is approved in the
+     * app.
+     */
     public function completeLogin(Credentials $credentials, PendingLogin $pending, #[\SensitiveParameter] string $code): Session
     {
-        if ($code !== self::CODE) {
+        $this->codeGiven = $code;
+
+        if ($code !== ($this->code === CodePolicy::AppApproval ? '' : self::CODE)) {
             throw new CodeRejected('Fake did not accept the code.');
         }
 

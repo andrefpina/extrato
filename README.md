@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/andrefpina/extrato/actions/workflows/ci.yml/badge.svg)](https://github.com/andrefpina/extrato/actions/workflows/ci.yml)
 
-extrato (Portuguese for "statement") exports your card movements from Coverflex, Universo and Cetelem as JSON, CSV, TSV or Markdown. None of these providers has a public API or lets you download a file, so getting your own movements into a spreadsheet or a budgeting app means copying them by hand. extrato logs in the way each provider's website or app does: it calls the same internal web APIs, worked out from browser traffic, with no headless browser. It runs on your machine, as a Docker image or a single PHP file, and your credentials go only to the provider.
+extrato (Portuguese for "statement") exports your card movements from Coverflex, Universo, Cetelem and Novobanco as JSON, CSV, TSV or Markdown. None of these providers has a public API or lets you download a file, so getting your own movements into a spreadsheet or a budgeting app means copying them by hand. extrato logs in the way each provider's website or app does: it calls the same internal web APIs, or for Novobanco reads the same web pages, worked out from browser traffic, with no headless browser. It runs on your machine, as a Docker image or a single PHP file, and your credentials go only to the provider.
 
 ## Providers
 
@@ -11,6 +11,7 @@ extrato (Portuguese for "statement") exports your card movements from Coverflex,
 | [Coverflex](docs/providers/coverflex.md) | Until it remembers the device | No known limit | Meal pocket only. Remembers the device only when given a state folder |
 | [Universo](docs/providers/universo.md) | Every login | 89 days | Credit and debit accounts |
 | [Cetelem](docs/providers/cetelem.md) | Every login, by SMS | No known limit | One account per card contract. Stops with a message when the password has expired |
+| [Novobanco](docs/providers/novobanco.md) | Never: approve every login in the app | No known limit | Credit cards. Warns when older movements need a second approval in the app |
 | [demo](docs/providers/demo.md) | Every login: type `123456` | 60 days | Synthetic movements, to try extrato without a card |
 
 `extrato providers` prints the same from the code, with the environment variables each provider reads:
@@ -27,6 +28,7 @@ extrato providers
 | coverflex | until the device is remembered | unknown | COVERFLEX_USERNAME, COVERFLEX_PASSWORD |
 | universo  | every login                    | 89 days | UNIVERSO_USERNAME, UNIVERSO_PASSWORD   |
 | cetelem   | every login                    | unknown | CETELEM_USERNAME, CETELEM_PASSWORD     |
+| novobanco | no, approve in the app         | unknown | NOVOBANCO_USERNAME, NOVOBANCO_PASSWORD |
 +-----------+--------------------------------+---------+----------------------------------------+
 ```
 
@@ -62,7 +64,7 @@ docker run --rm -it -e CETELEM_USERNAME -e CETELEM_PASSWORD \
   ghcr.io/andrefpina/extrato export cetelem --from 2026-11-01 --to 2026-11-30
 ```
 
-When a variable is missing, extrato asks for it, and hides the password as you type. A real provider's code is always typed at a hidden prompt. There are no `--password` or `--code` options, because other programs on your machine can read a command's arguments. To keep the password out of your shell, see [Keeping credentials safe](#keeping-credentials-safe).
+When a variable is missing, extrato asks for it, and hides the password as you type. A real provider's code is always typed at a hidden prompt. Novobanco sends no code: extrato asks you, on standard error, to approve the login in the Novobanco app within 90 seconds. There are no `--password` or `--code` options, because other programs on your machine can read a command's arguments. To keep the password out of your shell, see [Keeping credentials safe](#keeping-credentials-safe).
 
 `export` takes these options:
 
@@ -260,13 +262,13 @@ Standard output and standard error stay apart with the PHAR, so `php extrato.pha
 - **It stores nothing but the opt-in Coverflex token,** and only in the folder you give it.
 - **Export files are written `0600`,** readable by you only, when extrato writes them with `--output`. It writes to a temporary file and renames it once the export has succeeded, so a failed export leaves an existing file as it was.
 - **It's for your own data only.** Use it with your own accounts and credentials.
-- **It's not affiliated with any provider.** Coverflex, Universo and Cetelem have not made, checked or approved it. Their names belong to their owners.
+- **It's not affiliated with any provider.** Coverflex, Universo, Cetelem and Novobanco have not made, checked or approved it. Their names belong to their owners.
 
 [SECURITY.md](SECURITY.md) says what extrato protects against, what it doesn't, and how to report a vulnerability.
 
 ## When it breaks
 
-extrato uses the providers' internal APIs, and providers change their sites without notice. When one does, extrato stops working for that provider until someone updates it. You will see a one-line error such as `Coverflex: the login answered without a token.` or `Universo answered HTTP 500.`
+extrato uses the providers' internal APIs and web pages, and providers change their sites without notice. When one does, extrato stops working for that provider until someone updates it. You will see a one-line error such as `Coverflex: the login answered without a token.` or `Universo answered HTTP 500.`
 
 To report it or fix it, see [Contributing](#contributing). [docs/adding-a-provider.md](docs/adding-a-provider.md) shows how to look at a provider's traffic safely and test a fix against synthetic data. A fix depends on someone with an account at that provider having the time.
 
@@ -275,7 +277,7 @@ To report it or fix it, see [Contributing](#contributing). [docs/adding-a-provid
 - [docs/architecture.md](docs/architecture.md): the core is separate from the command line, and a test enforces it. The two-step login can be finished in another process.
 - [docs/output-format.md](docs/output-format.md): every column, the format rules and the locale rules.
 - [docs/adding-a-provider.md](docs/adding-a-provider.md): from browser traffic to a tested provider.
-- One page per provider: [Coverflex](docs/providers/coverflex.md), [Universo](docs/providers/universo.md), [Cetelem](docs/providers/cetelem.md) and [the demo](docs/providers/demo.md).
+- One page per provider: [Coverflex](docs/providers/coverflex.md), [Universo](docs/providers/universo.md), [Cetelem](docs/providers/cetelem.md), [Novobanco](docs/providers/novobanco.md) and [the demo](docs/providers/demo.md).
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 extrato is written in PHP 8.4 with Laravel Zero. The tests never reach the network, and every fixture is made up. CI runs Pint, Larastan at its highest level, the Pest suite (which also runs this README's examples), a build of the Docker image, a secret scan and a link check. The provider code comes from the author's own earlier private tool.

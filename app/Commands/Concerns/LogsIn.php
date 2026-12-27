@@ -26,7 +26,9 @@ use function Laravel\Prompts\text;
 /**
  * Logs in to a provider from the terminal. Credentials come from the
  * environment or a prompt, codes from a hidden prompt (or, for the demo
- * only, EXTRATO_DEMO_CODE), and every prompt goes to standard error.
+ * only, EXTRATO_DEMO_CODE), and every prompt goes to standard error. A
+ * login approved in the provider's app needs no code, only a line on
+ * standard error that asks for the approval.
  *
  * A command using it must declare a {provider} argument and a --state-dir
  * option, which providerInfo() and stateStore() read.
@@ -97,9 +99,11 @@ trait LogsIn
         $credentials = $info->needsCredentials ? $this->credentials($info) : Credentials::none();
         $login = $provider->login($credentials);
 
-        $session = $login instanceof Session
-            ? $login
-            : $provider->completeLogin($credentials, $login, $this->code($info, $login));
+        $session = match (true) {
+            $login instanceof Session => $login,
+            $info->code === CodePolicy::AppApproval => $this->approved($provider, $info, $credentials, $login),
+            default => $provider->completeLogin($credentials, $login, $this->code($info, $login)),
+        };
 
         foreach ($session->warnings as $warning) {
             $this->note("Warning: {$info->label}: {$warning}");
@@ -131,6 +135,21 @@ trait LogsIn
             $username ?? text("Username for {$info->label}", required: true),
             $password ?? password("Password for {$info->label}", required: true),
         );
+    }
+
+    /**
+     * Asks for the login to be approved in the provider's app, and
+     * completes it with no code. Nothing is typed, so no terminal is needed.
+     */
+    private function approved(
+        Provider $provider,
+        ProviderInfo $info,
+        #[\SensitiveParameter] Credentials $credentials,
+        PendingLogin $pending,
+    ): Session {
+        $this->note("Approve the login in the {$info->label} app within 90 seconds.");
+
+        return $provider->completeLogin($credentials, $pending, '');
     }
 
     private function code(ProviderInfo $info, PendingLogin $pending): string

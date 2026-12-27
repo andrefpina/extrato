@@ -4,6 +4,12 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Novobanco: the movements of every credit card of a Novobanco login, with the provider `novobanco`. Novobanco sends no code: extrato asks on standard error for the login to be approved in the Novobanco app within 90 seconds, and needs no terminal for it once `NOVOBANCO_USERNAME` and `NOVOBANCO_PASSWORD` are set.
+- Novobanco: each card is labelled with the last 4 digits of its number, such as `Card …1234`, and `--account 1234` finds it by them.
+- Novobanco: when listing older movements needs a second approval in the app, extrato exports what it read and warns that movements before a day may be missing.
+
 ## [0.2.2] - 2026-12-27
 
 ### Fixed

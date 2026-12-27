@@ -21,3 +21,8 @@ it('lists the variables a provider reads, and an unknown history', function () {
     expect($tester->getStatusCode())->toBe(0)
         ->and($tester->getDisplay())->toMatch('/^\| fake +\| every login +\| unknown +\| FAKE_USERNAME, FAKE_PASSWORD +\|$/m');
 });
+
+it('lists Novobanco as approved in the app, with no code', function () {
+    expect(runCommand('providers')->getDisplay())
+        ->toMatch('/^\| novobanco +\| no, approve in the app +\| unknown +\| NOVOBANCO_USERNAME, NOVOBANCO_PASSWORD +\|$/m');
+});
