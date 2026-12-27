@@ -19,19 +19,20 @@ beforeEach(function () {
 /**
  * Fakes the availability check as passing and the login as answering $status with $body.
  *
- * @param  array<string, mixed>  $body
+ * @param  array<mixed>|string  $body
+ * @param  array<string, string>  $headers
  */
-function fakeUniversoLoginAnswer(int $status, array $body): void
+function fakeUniversoLoginAnswer(int $status, array|string $body, array $headers = []): void
 {
-    Http::fake(function (Request $request) use ($status, $body) {
+    Http::fake(function (Request $request) use ($status, $body, $headers) {
         $url = $request->url();
 
         if (str_contains($url, '/hb/api/token')) {
             return Http::response(['ok' => true], 200);
         }
 
-        if (str_contains($url, '/api/v1/identity/users/security/login')) {
-            return Http::response($body, $status);
+        if (str_contains($url, '/api/v2/identity/users/security/login')) {
+            return Http::response($body, $status, $headers);
         }
 
         return Http::response([], 404);
@@ -45,7 +46,7 @@ function fakeUniversoLoginAnswer(int $status, array $body): void
  */
 function universoChallengeSent(): array
 {
-    $login = Http::recorded(fn (Request $request): bool => str_contains($request->url(), '/api/v1/identity/users/security/login'))->first()[0];
+    $login = Http::recorded(fn (Request $request): bool => str_contains($request->url(), '/api/v2/identity/users/security/login'))->first()[0];
 
     return json_decode(base64_decode($login->header('X-MFAAuthorization')[0]), true);
 }
@@ -88,13 +89,54 @@ it('throws for universo invalid credentials', function (int $status) {
     expect($thrown)->toBeInstanceOf(LoginFailed::class)
         ->not->toBeInstanceOf(CodeRejected::class)
         ->and($thrown?->getMessage())->toBe('the username or password was not accepted.');
-})->with([401, 403]);
+})->with([401, 403, 'a 400 with an error' => 400]);
 
 it('rejects the code when universo refuses a login that sent one', function (int $status) {
     fakeUniversoLoginAnswer($status, ['error' => 'invalid']);
 
     app(UniversoAuthService::class)->attemptLogin($this->credentials, '000000', new AuthContext('op-1', 'server-secret', 'login-1'));
-})->with([401, 403])->throws(CodeRejected::class, 'the code was not accepted.');
+})->with([401, 403, 'a 400 with an error' => 400])->throws(CodeRejected::class, 'the code was not accepted.');
+
+it('counts a 400 as refused whatever its error says', function (array $body) {
+    fakeUniversoLoginAnswer(400, $body);
+
+    expect(fn () => app(UniversoAuthService::class)->attemptLogin($this->credentials))
+        ->toThrow(fn (LoginFailed $e) => expect($e)->not->toBeInstanceOf(CodeRejected::class)
+            ->and($e->getMessage())->toBe('the username or password was not accepted.'));
+})->with([
+    'invalid grant' => [['error' => 'invalid_grant']],
+    'with a description' => [['error' => 'invalid_grant', 'error_description' => 'Synthetic description']],
+    'an empty error' => [['error' => '']],
+]);
+
+it('fails with the response on any other 400 at the login, with or without a code', function (array|string $body, array $headers, ?string $code) {
+    fakeUniversoLoginAnswer(400, $body, $headers);
+
+    expect(fn () => app(UniversoAuthService::class)->attemptLogin($this->credentials, $code, new AuthContext('op-1', 'server-secret', 'login-1')))
+        ->toThrow(fn (RequestException $e) => expect($e->response->status())->toBe(400));
+})->with([
+    'json with only errors' => [['errors' => [['code' => 'InvalidRequest']]], []],
+    'a json list holding an error' => [[['error' => 'invalid_grant']], []],
+    'html' => ['<html><body>Bad Request</body></html>', ['Content-Type' => 'text/html']],
+    'empty' => ['', []],
+])->with([
+    'without a code' => [null],
+    'with a code' => ['123456'],
+]);
+
+it('sends the login to the v2 endpoint, with and without a code', function (?string $code) {
+    fakeUniversoLoginAnswer(200, ['accessToken' => 'token-abc']);
+
+    app(UniversoAuthService::class)->attemptLogin($this->credentials, $code, new AuthContext('op-1', 'server-secret', 'login-1'));
+
+    expect(Http::recorded()->map(fn (array $pair): string => "{$pair[0]->method()} {$pair[0]->url()}")->all())->toBe([
+        'POST https://my.universo.pt/hb/api/token',
+        'POST https://my.universo.pt/api/v2/identity/users/security/login',
+    ]);
+})->with([
+    'without a code' => [null],
+    'with a code' => ['123456'],
+]);
 
 it('requires otp context for universo when otp is provided', function () {
     Http::fake([
@@ -110,7 +152,7 @@ it('requires otp context for universo when otp is provided', function () {
 
 it('sends the app channel header on every request', function () {
     Http::fake(function (Request $request) {
-        if (str_contains($request->url(), '/api/v1/identity/users/security/login')) {
+        if (str_contains($request->url(), '/api/v2/identity/users/security/login')) {
             return Http::response(['accessToken' => 'token-abc'], 200);
         }
 
@@ -140,7 +182,7 @@ it('checks availability, then logs in with the same login id and the credentials
         ])
         ->and($loginId)->toBeString()->not->toBeEmpty()
         ->and($login->method())->toBe('POST')
-        ->and($login->url())->toBe('https://my.universo.pt/api/v1/identity/users/security/login')
+        ->and($login->url())->toBe('https://my.universo.pt/api/v2/identity/users/security/login')
         ->and($login->data())->toBe(['loginId' => $loginId, 'username' => 'user', 'password' => 'secret'])
         ->and(universoChallengeSent())->toBe(['tokenType' => 'Otp']);
 });
@@ -159,7 +201,7 @@ it('answers the challenge with the code and the login id that started it', funct
 
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/hb/api/token')
         && $request->data()['data']['loginId'] === 'login-1');
-    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/api/v1/identity/users/security/login')
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/api/v2/identity/users/security/login')
         && $request->data()['loginId'] === 'login-1');
 });
 
@@ -175,7 +217,7 @@ it('fails with the response on a universo server error', function (string $faili
     app(UniversoAuthService::class)->attemptLogin($this->credentials);
 })->with([
     'availability check' => ['/hb/api/token'],
-    'login' => ['/api/v1/identity/users/security/login'],
+    'login' => ['/api/v2/identity/users/security/login'],
 ])->throws(RequestException::class);
 
 it('fails when a successful login has no token', function (array $body) {

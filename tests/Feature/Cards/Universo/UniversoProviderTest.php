@@ -94,7 +94,7 @@ function fakeUniversoLogins(array $answers): void
 
     Http::fake([
         'https://my.universo.pt/hb/api/token' => Http::response(['ok' => true], 200),
-        'https://my.universo.pt/api/v1/identity/users/security/login' => $logins,
+        'https://my.universo.pt/api/v2/identity/users/security/login' => $logins,
     ]);
 }
 
@@ -105,7 +105,7 @@ function fakeUniversoLogins(array $answers): void
  */
 function universoLoginsSent(): array
 {
-    return Http::recorded(fn (Request $request): bool => $request->url() === 'https://my.universo.pt/api/v1/identity/users/security/login')
+    return Http::recorded(fn (Request $request): bool => $request->url() === 'https://my.universo.pt/api/v2/identity/users/security/login')
         ->map(fn (array $pair): Request => $pair[0])
         ->values()
         ->all();
@@ -186,16 +186,20 @@ it('rejects a code Universo refuses', function (int $status, array $body) {
 })->with([
     '401' => [401, ['error' => 'invalid']],
     '403' => [403, ['error' => 'invalid']],
+    'a 400 with an error' => [400, ['error' => 'invalid_grant']],
     'another code asked for' => [423, ['operationId' => 'op-2', 'secret' => 'server-secret-2']],
 ])->throws(CodeRejected::class, 'the code was not accepted.');
 
-it('fails the login, not the code, when Universo refuses the password', function () {
-    fakeUniversoLogins([[401, ['error' => 'invalid']]]);
+it('fails the login, not the code, when Universo refuses the password', function (int $status, array $body) {
+    fakeUniversoLogins([[$status, $body]]);
 
     expect(fn () => ($this->universo)()->login($this->credentials))
         ->toThrow(fn (LoginFailed $e) => expect($e)->not->toBeInstanceOf(CodeRejected::class)
             ->and($e->getMessage())->toBe('the username or password was not accepted.'));
-});
+})->with([
+    '401' => [401, ['error' => 'invalid']],
+    'a 400 with an error' => [400, ['error' => 'invalid_grant']],
+]);
 
 it('refuses a pending login that lost the challenge, before sending anything', function (array $state) {
     Http::fake();
