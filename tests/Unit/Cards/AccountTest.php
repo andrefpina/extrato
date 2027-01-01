@@ -26,3 +26,13 @@ it('matches its label ignoring the case of accented letters', function () {
 it('does not match part of its label', function () {
     expect((new Account('1234567890', 'CREDIT …7890'))->matches('credit'))->toBeFalse();
 });
+
+it('matches the last 4 digits its label ends in, when its id is opaque', function () {
+    $account = new Account('c3ludGhldGlj+/=', 'Card …1234');
+
+    expect($account->matches('1234'))->toBeTrue()
+        ->and($account->matches('234'))->toBeFalse()
+        ->and($account->matches('01234'))->toBeFalse()
+        ->and((new Account('c3ludGhldGlj+/=', 'Card'))->matches('1234'))->toBeFalse()
+        ->and((new Account('c3ludGhldGlj+/=', 'Card …1234 extra'))->matches('1234'))->toBeFalse();
+});

@@ -7,6 +7,9 @@ use App\Cards\ProviderRegistry;
 use App\Cards\State\NullStateStore;
 use App\Cli\Terminal;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\ResponseSequence;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Laravel\Prompts\Prompt;
@@ -172,4 +175,127 @@ function unsetEnvironment(): void
     foreach (['EXTRATO_DEMO_CODE', 'EXTRATO_STATE_DIR', 'EXTRATO_LOCALE', 'FAKE_USERNAME', 'FAKE_PASSWORD', 'COVERFLEX_USERNAME', 'COVERFLEX_PASSWORD'] as $name) {
         putenv($name);
     }
+}
+
+/**
+ * The page Universo answers every URL with while it is down for
+ * maintenance: HTML, with an error status.
+ */
+function universoMaintenancePage(int $status = 403): PromiseInterface
+{
+    return Http::response(
+        (string) file_get_contents(base_path('tests/Fixtures/universo/maintenance.html')),
+        $status,
+        ['Content-Type' => 'text/html; charset=UTF-8'],
+    );
+}
+
+/**
+ * A synthetic Novobanco page from the fixtures. It is read from beside
+ * this file, not base_path(), so that datasets can read one before the
+ * application starts.
+ */
+function novobancoFixture(string $name): string
+{
+    return (string) file_get_contents(__DIR__."/Fixtures/novobanco/{$name}");
+}
+
+/**
+ * The fields of a form body, without PHP's renaming of dots and spaces in names.
+ *
+ * @return array<string, string>
+ */
+function novobancoFormFields(Request $request): array
+{
+    $fields = [];
+
+    foreach (explode('&', $request->body()) as $pair) {
+        [$name, $value] = array_pad(explode('=', $pair, 2), 2, '');
+        $fields[urldecode($name)] = urldecode($value);
+    }
+
+    return $fields;
+}
+
+/**
+ * Fakes the Novobanco login from the synthetic fixtures, step by step. As
+ * on the real site, the login page holds the form with selo only when the
+ * request comes with the public site as its Referer.
+ *
+ * @param  array<string, PromiseInterface|ResponseSequence|Closure>  $overrides  responses by step name
+ * @param  list<int>  $approvals  the Estado each poll of the push handler answers, in order
+ */
+function fakeNovobancoLogin(array $overrides = [], array $approvals = [1, 3]): void
+{
+    $page = fn (string $name, array $headers = []): PromiseInterface => Http::response(novobancoFixture($name), 200, ['Content-Type' => 'text/html; charset=utf-8', ...$headers]);
+    $redirect = fn (string $location, array $headers = []): PromiseInterface => Http::response('', 302, ['Location' => $location, ...$headers]);
+
+    $responses = [
+        'start' => fn (Request $request): PromiseInterface => $request->header('Referer') === ['https://www.novobanco.pt/']
+            ? $page('login.html', ['Set-Cookie' => 'ASP.NET_SessionId=session-cookie-1; path=/; secure; HttpOnly'])
+            : $page('login-without-referer.html'),
+        'pinForm' => $page('pin-form.html'),
+        'pin' => $page('pin-accepted.html', ['Set-Cookie' => 'SYNTHETIC_LOGIN=login-cookie-2; path=/web; secure; HttpOnly']),
+        'service' => $page('service.html'),
+        'postBack' => $redirect('/web/PTPW3/Login/LoginDesafio.aspx?__sf=sf-challenge'),
+        'challenge' => $page('challenge.html'),
+        'push' => Http::sequence(array_map(fn (int $estado): PromiseInterface => Http::response(['Estado' => $estado, 'SegundosRestantes' => 60]), $approvals)),
+        'confirm' => $redirect('/web/PTPW3/Login/Concluido.aspx?__sf=sf-done', ['Set-Cookie' => 'SYNTHETIC_AUTH=auth-cookie-3; path=/; secure; HttpOnly']),
+        'finish' => $redirect('https://sec.novobanco.pt/web/PTPW1/tpl.asp?srv=home'),
+        'home' => $page('home-redirect.html'),
+        'landing' => $page('landing.html'),
+        ...$overrides,
+    ];
+
+    Http::fake([
+        'https://sec.novobanco.pt/web/LoginHandler/Login.aspx' => $responses['start'],
+        'https://sec.novobanco.pt/web/PTPW1/tpl.asp' => Http::sequence([$responses['pinForm'], $responses['pin']]),
+        'https://sec.novobanco.pt/web/PTPW3/service.aspx/2683?returnLogin=return-1' => $responses['service'],
+        'https://sec.novobanco.pt/web/PTPW3/service.aspx/2683' => $responses['postBack'],
+        'https://sec.novobanco.pt/web/PTPW3/Login/LoginDesafio.aspx?__sf=sf-challenge' => $responses['challenge'],
+        'https://sec.novobanco.pt/web/PTPW3/Handlers/Push.ashx?op=estado&idPedido=push-token-1' => $responses['push'],
+        'https://sec.novobanco.pt/web/PTPW3/Login/LoginDesafio.aspx' => $responses['confirm'],
+        'https://sec.novobanco.pt/web/PTPW3/Login/Concluido.aspx?__sf=sf-done' => $responses['finish'],
+        'https://sec.novobanco.pt/web/PTPW1/tpl.asp?srv=home' => $responses['home'],
+        'https://sec.novobanco.pt/web/PTPW1/Inicio.aspx' => $responses['landing'],
+    ]);
+}
+
+/**
+ * Fakes the Novobanco card list and the pages of credit card movements;
+ * use it after fakeNovobancoLogin(), or on its own.
+ *
+ * @param  list<array<string, mixed>|PromiseInterface>  $pages  the `data` of each movements answer, in order
+ */
+function fakeNovobancoMovements(array $pages, ?PromiseInterface $cards = null): void
+{
+    Http::fake([
+        'https://sec.novobanco.pt/web/ocb/cartoesconsultas/area-cartoes/cartoes' => $cards ?? Http::response(['data' => ['cartoes' => [
+            ['uniqueId' => 'synthetic+card/1=', 'numeroCartao' => '4000 **** **** 1234'],
+        ]]]),
+        'https://sec.novobanco.pt/web/ocb/cartoesconsultas/movimentos-cartao-credito' => Http::sequence(array_map(
+            fn (array|PromiseInterface $page): PromiseInterface => $page instanceof PromiseInterface ? $page : Http::response(['data' => $page]),
+            $pages,
+        )),
+    ]);
+}
+
+/**
+ * One credit card movement as Novobanco lists it. The description has a
+ * fixed width: the merchant in its first 25 characters, then the city and
+ * the country.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function novobancoMovement(array $overrides = []): array
+{
+    return [
+        'numeroMovimento' => 101,
+        'dataMovimento' => '2026-12-05T00:00:00',
+        'descMovimento' => 'LOJA EXEMPLO             LISBOA      PRT',
+        'montante' => -12.4,
+        'moeda' => 'EUR',
+        ...$overrides,
+    ];
 }

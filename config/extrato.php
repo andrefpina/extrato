@@ -7,7 +7,9 @@ return [
     | Providers
     |--------------------------------------------------------------------------
     |
-    | Where each provider's API lives.
+    | Where each provider's API lives. For Novobanco it is the online banking
+    | site: its login reads the site's pages, and every request stays on this
+    | host, under /web/.
     |
     */
 
@@ -20,6 +22,9 @@ return [
         ],
         'cetelem' => [
             'base_url' => 'https://hb.cetelem.pt',
+        ],
+        'novobanco' => [
+            'base_url' => 'https://sec.novobanco.pt',
         ],
     ],
 

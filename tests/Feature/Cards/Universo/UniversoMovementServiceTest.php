@@ -1,6 +1,7 @@
 <?php
 
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\ProviderUnderMaintenance;
 use App\Cards\Providers\Universo\UniversoMovementService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
@@ -105,3 +106,11 @@ it('fails when a single day still spans several pages', function () {
 
     app(UniversoMovementService::class)->fetch('token-abc', 'C1', Carbon::parse('2026-10-20'), Carbon::parse('2026-10-20 18:00'));
 })->throws(ProviderResponseChanged::class, 'the transaction search returned more than one page for a single day.');
+
+it('reports maintenance when Universo answers the search with its maintenance page', function () {
+    Http::fake([
+        'https://my.universo.pt/api/v1/transactions/search*' => universoMaintenancePage(),
+    ]);
+
+    app(UniversoMovementService::class)->fetch('token-abc', 'C1', Carbon::parse('2026-09-01'), Carbon::parse('2026-10-20'));
+})->throws(ProviderUnderMaintenance::class, 'under maintenance; try again later.');

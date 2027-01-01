@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head><title>Exemplo</title></head>
+<body>
+<form name="frm" method="post" action="/web/PTPW1/tpl.asp" autocomplete="off">
+    <input type="hidden" name="SRV" value="srv-pin">
+    <input type="hidden" name="selo" value="selo-pin">
+    <input type="hidden" name="AvisaBrowser" value="0">
+    <input type="hidden" name="pin" value="">
+    <input type="hidden" name="nx" value="">
+    <input type="text" name="ad" value="">
+    <input type="password" name="pinTeclado" value="">
+</form>
+<form name="frmAjuda" method="get" action="/web/exemplo.asp">
+    <input type="hidden" name="tema" value="exemplo">
+</form>
+<script>
+    function entrar(frm) {
+        frm.nx.value='7'+cvt1('SyntheticKey', frm.pin.value);
+        frm.pin.value = '';
+        frm.submit();
+    }
+</script>
+</body>
+</html>

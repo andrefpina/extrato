@@ -5,6 +5,8 @@ use App\Cards\CodePolicy;
 use App\Cards\Contracts\StateStore;
 use App\Cards\Exceptions\LoginFailed;
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\ProviderUnderMaintenance;
+use App\Cards\MovementBatch;
 use App\Cards\ProviderRegistry;
 use App\Commands\MissingInput;
 use Carbon\CarbonImmutable;
@@ -212,6 +214,60 @@ it('writes only the header for a range with no movements, with a warning', funct
     expect($tester->getStatusCode())->toBe(0)
         ->and($tester->getDisplay())->toBe(CSV_HEADER)
         ->and($tester->getErrorOutput())->toBe("Warning: no movements from 2026-11-20 to 2026-11-25.\n");
+});
+
+it('warns that movements before a day may be missing when the provider listed them in part, once, and still succeeds', function () {
+    $this->fakeAccounts = [new Account('1111222233334444', 'Fake gold …4444'), new Account('9999888877775555', 'Fake blue …5555')];
+    $this->fakeMovements = fn () => new MovementBatch([], CarbonImmutable::parse('2026-11-20', 'Europe/Lisbon'), partial: true);
+
+    $tester = runCommand('export', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getErrorOutput())->toBe(
+            "Warning: Fake: movements before 2026-11-20 may be missing, as listing them needs a second approval in the app.\n"
+            ."Warning: no movements from 2026-11-06 to 2026-12-06.\n",
+        );
+});
+
+it('keeps the warning for days not fetched apart from the one for days listed in part', function () {
+    $this->fakeAccounts = [new Account('1111222233334444', 'Fake gold …4444'), new Account('9999888877775555', 'Fake blue …5555')];
+    $this->fakeMovements = fn (Account $account) => $account->id === '1111222233334444'
+        ? new MovementBatch([], CarbonImmutable::parse('2026-11-10', 'Europe/Lisbon'))
+        : new MovementBatch([], CarbonImmutable::parse('2026-11-20', 'Europe/Lisbon'), partial: true);
+
+    $tester = runCommand('export', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getErrorOutput())->toBe(
+            "Warning: Fake only serves movements from 2026-11-10; earlier days were not fetched.\n"
+            ."Warning: Fake: movements before 2026-11-20 may be missing, as listing them needs a second approval in the app.\n"
+            ."Warning: no movements from 2026-11-06 to 2026-12-06.\n",
+        );
+});
+
+it('asks on standard error for the login to be approved in the app, and logs in with no code and no terminal', function () {
+    $this->fakeCode = CodePolicy::AppApproval;
+
+    $tester = runCommand('export', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($tester->getDisplay())->toBe(CSV_HEADER)
+        ->and($tester->getErrorOutput())->toBe(
+            "Approve the login in the Fake app within 90 seconds.\n"
+            ."Warning: no movements from 2026-11-06 to 2026-12-06.\n",
+        )
+        ->and($this->fake->codeGiven)->toBe('');
+});
+
+it('needs a terminal for missing credentials, even when the login is approved in the app', function () {
+    $this->fakeCode = CodePolicy::AppApproval;
+    putenv('FAKE_PASSWORD');
+
+    $tester = runCommand('export', ['provider' => 'fake']);
+
+    expect($tester->getStatusCode())->toBe(1)
+        ->and($tester->getErrorOutput())->toBe("Fake: Set FAKE_PASSWORD, or run with a terminal (docker run -it …) to type it.\n")
+        ->and($this->fake->credentials)->toBeNull();
 });
 
 it('ends a wrong code with one line and exit code 1', function () {
@@ -469,6 +525,7 @@ it('sums up an error from movements() in one line', function (Throwable $error, 
     'no connection, never with its message' => [new ConnectionException('cURL error 6: S3cret!'), 'Could not reach Fake.'],
     'a refused login' => [new LoginFailed('Fake wants a new password.'), 'Fake: Fake wants a new password.'],
     'a changed response' => [new ProviderResponseChanged('Fake answered without its movements.'), 'Fake: Fake answered without its movements.'],
+    'maintenance' => [new ProviderUnderMaintenance('under maintenance; try again later.'), 'Fake: under maintenance; try again later.'],
     'missing input' => [MissingInput::code('Fake'), 'Fake: Fake sent a code; run with a terminal (docker run -it …) to type it.'],
     'anything else, never with its message' => [new RuntimeException('S3cret!'), 'Fake: unexpected error (RuntimeException)'],
 ]);
@@ -480,6 +537,15 @@ it('sums up an error from accounts() in one line', function () {
 
     expect($tester->getStatusCode())->toBe(1)
         ->and($tester->getErrorOutput())->toBe("Could not reach Fake.\n");
+});
+
+it('shows no trace for maintenance under -v', function () {
+    $this->fakeMovements = fn () => throw new ProviderUnderMaintenance('under maintenance; try again later.');
+
+    $tester = runCommand('export', ['provider' => 'fake'], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]);
+
+    expect($tester->getStatusCode())->toBe(1)
+        ->and($tester->getErrorOutput())->toBe("Fake: under maintenance; try again later.\n");
 });
 
 it('shows the trace of an unexpected error under -v, still without its message', function () {

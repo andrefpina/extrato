@@ -204,7 +204,8 @@ final class ExportCommand extends Command
 
     /**
      * One movements() call per account, in order. It warns on standard
-     * error when the provider served only part of the range, or nothing.
+     * error when the provider served only part of the range, listed part
+     * of it only in part, or served nothing.
      *
      * @param  list<Account>  $accounts
      * @return list<Movement>
@@ -213,18 +214,29 @@ final class ExportCommand extends Command
     {
         $movements = [];
         $servedFrom = [];
+        $partialBefore = [];
 
         foreach ($accounts as $account) {
             $batch = $provider->movements($session, $account, $range);
             array_push($movements, ...$batch->movements);
 
             if ($batch->unfetchedBefore !== null) {
-                $servedFrom[$batch->unfetchedBefore->setTimezone(DateRange::TIMEZONE)->toDateString()] = true;
+                $date = $batch->unfetchedBefore->setTimezone(DateRange::TIMEZONE)->toDateString();
+
+                if ($batch->partial) {
+                    $partialBefore[$date] = true;
+                } else {
+                    $servedFrom[$date] = true;
+                }
             }
         }
 
         foreach (array_keys($servedFrom) as $date) {
             $this->note("Warning: {$info->label} only serves movements from {$date}; earlier days were not fetched.");
+        }
+
+        foreach (array_keys($partialBefore) as $date) {
+            $this->note("Warning: {$info->label}: movements before {$date} may be missing, as listing them needs a second approval in the app.");
         }
 
         if ($movements === []) {

@@ -4,6 +4,8 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Fixed
 
 - Coverflex: exports include new movements again. The list extrato read stopped showing new movements in mid-December 2026, though Coverflex still answered, so exports silently missed every movement since. extrato now reads Coverflex's operations, as Coverflex's web app does.
@@ -15,6 +17,28 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 - Coverflex: `details` is Coverflex's category, such as `meals`, or null for a top-up. It was the subcategory, such as `meal`.
 - Coverflex: a top-up of the meal pocket is described as `Carregamento de alimentação`, and any other movement without a merchant as `Coverflex`.
 - Coverflex: rejected movements are left out, as cancelled ones already were.
+
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Novobanco: the movements of every credit card of a Novobanco login, with the provider `novobanco`. Novobanco sends no code: extrato asks on standard error for the login to be approved in the Novobanco app within 90 seconds, and needs no terminal for it once `NOVOBANCO_USERNAME` and `NOVOBANCO_PASSWORD` are set.
+- Novobanco: each card is labelled with the last 4 digits of its number, such as `Card …1234`, and `--account 1234` finds it by them.
+- Novobanco: when listing older movements needs a second approval in the app, extrato exports what it read and warns that movements before a day may be missing.
+
+## [0.2.2] - 2026-12-27
+
+### Fixed
+
+- Cetelem: card holds are exported with `settled` set to `false`. Only a movement Cetelem has posted, whose ID is 20 digits starting with `20`, is `true`. Before, every movement was `true`.
+
+## [0.2.1] - 2026-12-27
+
+### Fixed
+
+- Universo: logging in works again. Universo moved its login, and the old address answered HTTP 404.
+- Universo: a password or code that Universo refuses with HTTP 400 stops the run with `Universo: the username or password was not accepted.` or `Universo: the code was not accepted.`, instead of `Universo answered HTTP 400.`
+- Universo: while Universo is down for maintenance, the run stops with `Universo: under maintenance; try again later.`, instead of a refused login or `Universo answered HTTP 403.`
 
 ## [0.2.0] - 2026-12-08
 
@@ -44,6 +68,10 @@ The first release.
 - CI: Pint, Larastan at level max, Pest (including the README's examples), the Docker image with the demo run in it, a gitleaks secret scan and a Markdown link check. A gitleaks pre-commit hook.
 - Documentation: the README, the output format, the architecture, adding a provider, a page per provider, CONTRIBUTING and SECURITY.
 
-[Unreleased]: https://github.com/andrefpina/extrato/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/andrefpina/extrato/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/andrefpina/extrato/releases/tag/v0.4.0
+[0.3.0]: https://github.com/andrefpina/extrato/releases/tag/v0.3.0
+[0.2.2]: https://github.com/andrefpina/extrato/releases/tag/v0.2.2
+[0.2.1]: https://github.com/andrefpina/extrato/releases/tag/v0.2.1
 [0.2.0]: https://github.com/andrefpina/extrato/releases/tag/v0.2.0
 [0.1.0]: https://github.com/andrefpina/extrato/releases/tag/v0.1.0

@@ -4,6 +4,7 @@ namespace App\Commands\Concerns;
 
 use App\Cards\Exceptions\LoginFailed;
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\ProviderUnderMaintenance;
 use App\Cards\ProviderInfo;
 use App\Commands\MissingInput;
 use Illuminate\Http\Client\ConnectionException;
@@ -66,7 +67,10 @@ trait SummarisesErrors
 
     private function hasOwnMessage(Throwable $e): bool
     {
-        return $e instanceof LoginFailed || $e instanceof ProviderResponseChanged || $e instanceof MissingInput;
+        return $e instanceof LoginFailed
+            || $e instanceof ProviderResponseChanged
+            || $e instanceof ProviderUnderMaintenance
+            || $e instanceof MissingInput;
     }
 
     private function isExpected(Throwable $e): bool
