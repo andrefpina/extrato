@@ -9,61 +9,55 @@ use Illuminate\Http\Client\RequestException;
 
 final class CoverflexMovementService extends AbstractCoverflexService
 {
-    private const array EXCLUDED_SUBCATEGORIES = ['budget_expiration', 'budget_reset', 'budget_removal'];
-
     /**
-     * Fetch every movement in the window, across all pockets, in one unpaged request.
+     * Fetch the pocket's operations executed from $from until $to, in one
+     * unpaged request. Coverflex reads both as instants, so they go in UTC.
      *
      * @return list<array<mixed>>
      *
      * @throws RequestException
      * @throws ConnectionException
-     * @throws ProviderResponseChanged when the answer has no list of movements
+     * @throws ProviderResponseChanged when the answer has no list of operations, or counts more than it lists
      */
-    public function fetch(#[\SensitiveParameter] string $token, CarbonInterface $from, CarbonInterface $to): array
+    public function fetch(#[\SensitiveParameter] string $token, string $pocketId, CarbonInterface $from, CarbonInterface $to): array
     {
+        // The pocket id goes as one plain value: as a list, filters[pocket_id_in][], it matches nothing.
         $response = $this->client()
             ->withToken($token)
-            ->get('/employee/movements', $this->buildQuery($from, $to));
+            ->get('/employee/operations', [
+                'filters' => [
+                    'executed_from' => $from->toIso8601ZuluString(),
+                    'executed_to' => $to->toIso8601ZuluString(),
+                    'pocket_id_in' => $pocketId,
+                ],
+                'pagination' => 'no',
+            ]);
 
         $response->throw();
 
-        $movements = $response->json('movements.list');
+        $operations = $response->json('operations.list');
 
-        if (! is_array($movements)) {
-            throw new ProviderResponseChanged('the movements answer has no movement list.');
+        if (! is_array($operations)) {
+            throw new ProviderResponseChanged('the operations answer has no operation list.');
         }
 
         $list = [];
 
-        foreach ($movements as $movement) {
-            if (! is_array($movement)) {
-                throw new ProviderResponseChanged('the movements answer has a movement that is not an object.');
+        foreach ($operations as $operation) {
+            if (! is_array($operation)) {
+                throw new ProviderResponseChanged('the operations answer has an operation that is not an object.');
             }
 
-            $list[] = $movement;
+            $list[] = $operation;
+        }
+
+        // Exporting part of the range, with nothing to say so, is worse than stopping.
+        $total = $response->json('operations.total_results');
+
+        if (is_int($total) && $total > count($list)) {
+            throw new ProviderResponseChanged(sprintf('the operations answer lists %d of its %d operations.', count($list), $total));
         }
 
         return $list;
-    }
-
-    /**
-     * Build the query string by hand: the exclusion list must repeat as
-     * `filters[subcategory_not_in][]=…` with no index, which http_build_query cannot produce.
-     */
-    private function buildQuery(CarbonInterface $from, CarbonInterface $to): string
-    {
-        $parts = [
-            'filters[movement_from]='.$from->toDateString(),
-            'filters[movement_to]='.$to->toDateString(),
-        ];
-
-        foreach (self::EXCLUDED_SUBCATEGORIES as $subcategory) {
-            $parts[] = 'filters[subcategory_not_in][]='.$subcategory;
-        }
-
-        $parts[] = 'pagination=no';
-
-        return implode('&', $parts);
     }
 }

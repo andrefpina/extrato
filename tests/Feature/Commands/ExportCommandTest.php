@@ -341,7 +341,7 @@ it('exports from a provider that keeps no state, whatever the state folder', fun
 /**
  * Fakes Coverflex for a login that remembers the device: a code is asked
  * for unless the login sends a device token, and the meal pocket has one
- * movement, a debit of 8.50 on 2026-12-02.
+ * operation, a purchase of 8.50 on 2026-12-02.
  */
 function fakeCoverflex(): void
 {
@@ -353,16 +353,29 @@ function fakeCoverflex(): void
             : Http::response(['otp_channel' => 'sms'], 202),
         "{$api}/employee/sessions/trust-user-agent" => Http::response(['token' => 'jwt-trusted', 'user_agent_token' => 'device-token-2'], 200),
         "{$api}/employee/pockets" => Http::response(['pockets' => [['id' => 'pocket-meal', 'type' => 'meal']]], 200),
-        "{$api}/employee/movements*" => Http::response(['movements' => ['list' => [[
-            'id' => 'coverflex-1',
-            'executed_at' => '2026-12-02T12:00:00Z',
-            'status' => 'confirmed',
-            'pocket_id' => 'pocket-meal',
-            'amount' => ['amount' => 850, 'currency' => 'EUR'],
-            'is_debit' => true,
-            'merchant_name' => 'Cantina',
-            'subcategory' => 'meal',
-        ]]]], 200),
+        "{$api}/employee/operations*" => Http::response(['operations' => [
+            'list' => [[
+                'id' => 'c0ffee00-0000-4000-8000-000000000001',
+                'status' => 'confirmed',
+                'type' => 'benefit_expense',
+                'amount' => ['amount' => 850, 'currency' => 'EUR'],
+                'is_debit' => true,
+                'executed_at' => '2026-12-02T12:00:00Z',
+                'merchant_name' => 'Cantina',
+                'description_params' => [
+                    ['key' => 'meals', 'type' => 'money', 'value' => ['amount' => -850, 'currency' => 'EUR']],
+                    ['key' => 'merchant_name', 'value' => 'Cantina'],
+                ],
+                'description_tag' => 'operations.benefit_expense_label',
+                'product_slug' => 'pt-meal-card',
+                'category_slug' => 'meals',
+            ]],
+            'total_pages' => 1,
+            'total_results' => 1,
+            'current_page' => 1,
+            'results_per_page' => 1,
+            'has_older' => false,
+        ]], 200),
     ]);
 }
 
@@ -376,7 +389,7 @@ it('logs in to Coverflex without a code with the device token in a state folder 
     $tester = runCommand('export', ['provider' => 'coverflex', '--state-dir' => $folder, '--from' => '2026-12-01']);
 
     expect($tester->getStatusCode())->toBe(0)
-        ->and($tester->getDisplay())->toBe(CSV_HEADER."coverflex,Meal,2026-12-02,Cantina,meal,-8.50,EUR,true,coverflex-1\r\n")
+        ->and($tester->getDisplay())->toBe(CSV_HEADER."coverflex,Meal,2026-12-02,Cantina,meals,-8.50,EUR,true,c0ffee00-0000-4000-8000-000000000001\r\n")
         ->and($tester->getErrorOutput())->toBe("Warning: Coverflex: the device cannot be remembered in {$folder}, as it can't be written to.\n")
         ->and(file_get_contents("{$folder}/coverflex.user_agent_token"))->toBe('device-token-1');
 
@@ -414,7 +427,7 @@ it('warns before Coverflex asks for a code, and still exports, when it cannot ke
     $command = $this->artisan('export', ['provider' => 'coverflex', '--state-dir' => $folder, '--from' => '2026-12-01'])
         ->expectsOutputToContain("Warning: Coverflex: the device cannot be remembered in {$folder}, as it {$reason}.")
         ->expectsQuestion('Code for Coverflex', '123456')
-        ->expectsOutputToContain('coverflex,Meal,2026-12-02,Cantina,meal,-8.50,EUR,true,coverflex-1')
+        ->expectsOutputToContain('coverflex,Meal,2026-12-02,Cantina,meals,-8.50,EUR,true,c0ffee00-0000-4000-8000-000000000001')
         ->assertExitCode(0);
 
     // A folder that exists is still written to, and Coverflex warns when
