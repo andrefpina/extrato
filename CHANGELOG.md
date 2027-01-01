@@ -4,6 +4,8 @@ All notable changes to extrato are listed here. The format is based on [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Fixed
 
 - Coverflex: exports include new movements again. The list extrato read stopped showing new movements in mid-December 2026, though Coverflex still answered, so exports silently missed every movement since. extrato now reads Coverflex's operations, as Coverflex's web app does.
@@ -66,7 +68,8 @@ The first release.
 - CI: Pint, Larastan at level max, Pest (including the README's examples), the Docker image with the demo run in it, a gitleaks secret scan and a Markdown link check. A gitleaks pre-commit hook.
 - Documentation: the README, the output format, the architecture, adding a provider, a page per provider, CONTRIBUTING and SECURITY.
 
-[Unreleased]: https://github.com/andrefpina/extrato/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/andrefpina/extrato/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/andrefpina/extrato/releases/tag/v0.4.0
 [0.3.0]: https://github.com/andrefpina/extrato/releases/tag/v0.3.0
 [0.2.2]: https://github.com/andrefpina/extrato/releases/tag/v0.2.2
 [0.2.1]: https://github.com/andrefpina/extrato/releases/tag/v0.2.1
