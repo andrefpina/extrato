@@ -1,8 +1,10 @@
 <?php
 
 use App\Cards\Exceptions\ProviderResponseChanged;
+use App\Cards\Exceptions\ProviderUnderMaintenance;
 use App\Cards\Providers\Universo\UniversoAccountResolver;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -116,3 +118,24 @@ it('hides the account number when the details request cannot connect', function 
 
     $this->fail('Expected a ProviderResponseChanged.');
 });
+
+it('reports maintenance when Universo answers with its maintenance page', function (string $path) {
+    Http::fake(function (Request $request) use ($path) {
+        if (str_ends_with($request->url(), $path)) {
+            return universoMaintenancePage();
+        }
+
+        if (str_ends_with($request->url(), '/api/v1/subscriptions')) {
+            return Http::response(universoSubscriptions(), 200);
+        }
+
+        return Http::response(['data' => ['accounts' => [['accountType' => 'CREDIT']]]], 200);
+    });
+
+    expect(fn () => app(UniversoAccountResolver::class)->resolve('token-abc'))
+        ->toThrow(fn (ProviderUnderMaintenance $e) => expect($e->getMessage())->toBe('under maintenance; try again later.')
+            ->not->toContain('C1'));
+})->with([
+    'the subscriptions' => ['/api/v1/subscriptions'],
+    'the account details' => ['/details'],
+]);

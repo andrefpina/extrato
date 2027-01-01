@@ -109,7 +109,7 @@ final class CetelemProvider implements Provider
                 details: is_string($details) && trim($details) !== '' ? $details : null,
                 amount: Amount::fromCents($cents),
                 currency: 'EUR',
-                settled: true,
+                settled: $this->isPosted($id),
                 id: $id,
             );
         }
@@ -141,6 +141,18 @@ final class CetelemProvider implements Provider
         }
 
         return [$row, (string) $id, CarbonImmutable::createFromTimestampMs($date, self::TIMEZONE), $cents];
+    }
+
+    /**
+     * Whether Cetelem has posted the movement. A posted movement's id is 20
+     * digits that start with the day it was posted (`20261001093015000001`).
+     * A card hold has another id (`BL000011112222`, `BM000033334444`,
+     * `00001234567890`); when it settles, Cetelem lists the charge under a
+     * new posted id and drops the hold.
+     */
+    private function isPosted(string $id): bool
+    {
+        return preg_match('/\A20\d{18}\z/', $id) === 1;
     }
 
     /**

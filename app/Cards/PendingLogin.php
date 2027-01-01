@@ -5,8 +5,10 @@ namespace App\Cards;
 use InvalidArgumentException;
 
 /**
- * A login waiting for its code. It can be stored and completed in another
- * process, so it never holds the password.
+ * A login waiting for its code, or for its approval in the provider's app.
+ * It can be stored and completed in another process, so it never holds the
+ * password. Novobanco's holds the cookies of the login under way, so a
+ * stored copy needs the care of a session.
  */
 final readonly class PendingLogin
 {

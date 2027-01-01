@@ -13,6 +13,9 @@ use App\Cards\Providers\Coverflex\CoverflexAuthService;
 use App\Cards\Providers\Coverflex\CoverflexMovementService;
 use App\Cards\Providers\Coverflex\CoverflexProvider;
 use App\Cards\Providers\Demo\DemoProvider;
+use App\Cards\Providers\Novobanco\NovobancoAuthService;
+use App\Cards\Providers\Novobanco\NovobancoMovementService;
+use App\Cards\Providers\Novobanco\NovobancoProvider;
 use App\Cards\Providers\Universo\UniversoAccountResolver;
 use App\Cards\Providers\Universo\UniversoAuthService;
 use App\Cards\Providers\Universo\UniversoMovementService;
@@ -47,6 +50,10 @@ final class ProviderRegistry
             new CetelemAuthService,
             new CetelemContractResolver,
             new CetelemMovementService,
+        ));
+        $this->register('novobanco', fn (StateStore $state) => new NovobancoProvider(
+            new NovobancoAuthService,
+            new NovobancoMovementService,
         ));
     }
 

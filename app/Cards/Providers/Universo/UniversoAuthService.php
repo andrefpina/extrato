@@ -37,7 +37,7 @@ final class UniversoAuthService extends AbstractUniversoService
 
         $response = $this->client()
             ->withHeader('X-MFAAuthorization', $challenge)
-            ->post('/api/v1/identity/users/security/login', [
+            ->post('/api/v2/identity/users/security/login', [
                 'loginId' => $loginId,
                 'username' => $credentials->username,
                 'password' => $credentials->password,
@@ -51,7 +51,7 @@ final class UniversoAuthService extends AbstractUniversoService
             return $this->challenge($response, $loginId);
         }
 
-        if (in_array($response->status(), [401, 403], true)) {
+        if ($this->isRefusal($response)) {
             throw $this->hasCode($otp)
                 ? new CodeRejected('the code was not accepted.')
                 : new LoginFailed('the username or password was not accepted.');
@@ -60,6 +60,22 @@ final class UniversoAuthService extends AbstractUniversoService
         $response->throw();
 
         throw new ProviderResponseChanged('the login answered with an unexpected status.');
+    }
+
+    /**
+     * Universo refuses a login with 401 or 403, or with a 400 whose JSON
+     * body has an `error` key, such as invalid_grant. Any other 400 is not
+     * a refusal.
+     */
+    private function isRefusal(Response $response): bool
+    {
+        if (in_array($response->status(), [401, 403], true)) {
+            return true;
+        }
+
+        $body = $response->json();
+
+        return $response->status() === 400 && is_array($body) && array_key_exists('error', $body);
     }
 
     /**

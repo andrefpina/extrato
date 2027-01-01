@@ -15,6 +15,10 @@ extrato keeps the challenge in the pending login, never the password, and asks f
 
 A wrong password stops the run with `Universo: the username or password was not accepted.` A wrong code stops it with `Universo: the code was not accepted.` extrato never tries a code twice.
 
+## Maintenance
+
+While Universo is down for maintenance, it answers every request with an HTML page whose title says so, with an error status. extrato recognises that page at any request and stops with `Universo: under maintenance; try again later.` and exit code `1`, rather than reporting a refused password or an HTTP error. Run it again once Universo is back.
+
 ## Accounts
 
 extrato lists the subscriptions of the login, keeps the active Universo cards, and reads each card's account number and type. Each account is labelled with its type, as Universo writes it, and the last 4 digits of its number, such as `CREDIT …1234`.
