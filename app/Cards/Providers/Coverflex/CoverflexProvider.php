@@ -33,6 +33,15 @@ final class CoverflexProvider implements Provider
 
     private const string DEVICE_TOKEN_KEY = 'coverflex.user_agent_token';
 
+    /** The statuses of operations that did not go through. */
+    private const array LEFT_OUT_STATUSES = ['cancelled', 'rejected'];
+
+    /** The description of a top-up of the meal pocket, which has no merchant. */
+    private const string TOP_UP_DESCRIPTION = 'Carregamento de alimentação';
+
+    /** The description of any other operation without a merchant. */
+    private const string NO_MERCHANT_DESCRIPTION = 'Coverflex';
+
     public function __construct(
         private readonly StateStore $state,
         private readonly CoverflexAuthService $auth,
@@ -90,23 +99,24 @@ final class CoverflexProvider implements Provider
     }
 
     /**
-     * Whether Coverflex reads the dates it is asked for in UTC or in Lisbon
-     * is not known, so it is asked for a day more on each side, and only
-     * the movements whose Lisbon date is in the range are kept.
+     * Coverflex is asked for the pocket's operations from the Lisbon
+     * midnight that starts the range to the one that ends it. Only those
+     * whose Lisbon date is in the range are kept, so one at the closing
+     * midnight is left out, whether or not Coverflex counts that instant in.
      */
     public function movements(#[\SensitiveParameter] Session $session, Account $account, DateRange $range): MovementBatch
     {
         $movements = [];
 
-        foreach ($this->movementService->fetch($this->token($session), $range->from->subDay(), $range->to->addDay()) as $movement) {
-            if (($movement['pocket_id'] ?? null) !== $account->id || ($movement['status'] ?? null) === 'cancelled') {
+        foreach ($this->movementService->fetch($this->token($session), $account->id, $range->from, $range->to->addDay()) as $operation) {
+            if (in_array($operation['status'] ?? null, self::LEFT_OUT_STATUSES, true)) {
                 continue;
             }
 
-            $executedAt = $this->executedAt($movement);
+            $executedAt = $this->executedAt($operation);
 
             if ($range->contains($executedAt)) {
-                $movements[] = $this->movement($movement, $account, $executedAt);
+                $movements[] = $this->movement($operation, $account, $executedAt);
             }
         }
 
@@ -114,16 +124,16 @@ final class CoverflexProvider implements Provider
     }
 
     /**
-     * @param  array<mixed>  $movement
+     * @param  array<mixed>  $operation
      *
      * @throws ProviderResponseChanged when the id, amount or direction cannot be read
      */
-    private function movement(array $movement, Account $account, CarbonImmutable $executedAt): Movement
+    private function movement(array $operation, Account $account, CarbonImmutable $executedAt): Movement
     {
-        $id = $movement['id'] ?? null;
-        $amount = $movement['amount'] ?? null;
+        $id = $operation['id'] ?? null;
+        $amount = $operation['amount'] ?? null;
         $cents = is_array($amount) ? ($amount['amount'] ?? null) : null;
-        $isDebit = $movement['is_debit'] ?? null;
+        $isDebit = $operation['is_debit'] ?? null;
 
         // The sign comes only from is_debit, so a negative amount is unreadable.
         if (
@@ -138,25 +148,69 @@ final class CoverflexProvider implements Provider
             provider: self::NAME,
             account: $account->label,
             date: $executedAt->toDateString(),
-            description: $this->text($movement, 'merchant_name') ?? $this->text($movement, 'description') ?? '',
-            details: $this->text($movement, 'subcategory'),
-            amount: Amount::fromCents((int) $cents * ($isDebit ? -1 : 1)),
+            description: $this->text($operation, 'merchant_name') ?? $this->descriptionWithoutMerchant($operation),
+            details: $this->text($operation, 'category_slug'),
+            amount: Amount::fromCents(($this->mealPocketCents($operation) ?? (int) $cents) * ($isDebit ? -1 : 1)),
             currency: 'EUR',
-            settled: ($movement['status'] ?? null) === 'confirmed',
+            settled: ($operation['status'] ?? null) === 'confirmed',
             id: (string) $id,
         );
     }
 
     /**
-     * The movement's `executed_at`, an ISO 8601 instant, in Lisbon.
+     * The meal pocket's part of the operation, in cents without a sign, from
+     * its `meals` money parameter. A purchase paid partly from another pocket
+     * has an amount larger than this part.
      *
-     * @param  array<mixed>  $movement
+     * @param  array<mixed>  $operation
+     * @return int|null null when the operation lists no such part
+     *
+     * @throws ProviderResponseChanged when the part has no readable amount
+     */
+    private function mealPocketCents(array $operation): ?int
+    {
+        $parameters = $operation['description_params'] ?? null;
+
+        if (! is_array($parameters)) {
+            return null;
+        }
+
+        foreach ($parameters as $parameter) {
+            if (! is_array($parameter) || ($parameter['key'] ?? null) !== 'meals' || ($parameter['type'] ?? null) !== 'money') {
+                continue;
+            }
+
+            $value = $parameter['value'] ?? null;
+            $cents = is_array($value) ? ($value['amount'] ?? null) : null;
+
+            if (! is_int($cents)) {
+                throw new ProviderResponseChanged('a movement has no readable id, amount or direction.');
+            }
+
+            return abs($cents);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<mixed>  $operation
+     */
+    private function descriptionWithoutMerchant(array $operation): string
+    {
+        return ($operation['type'] ?? null) === 'attribution' ? self::TOP_UP_DESCRIPTION : self::NO_MERCHANT_DESCRIPTION;
+    }
+
+    /**
+     * The operation's `executed_at`, an ISO 8601 instant, in Lisbon.
+     *
+     * @param  array<mixed>  $operation
      *
      * @throws ProviderResponseChanged when it cannot be read
      */
-    private function executedAt(array $movement): CarbonImmutable
+    private function executedAt(array $operation): CarbonImmutable
     {
-        $value = $movement['executed_at'] ?? null;
+        $value = $operation['executed_at'] ?? null;
 
         if (
             ! is_string($value)
@@ -170,13 +224,14 @@ final class CoverflexProvider implements Provider
     }
 
     /**
-     * @param  array<mixed>  $movement
+     * @param  array<mixed>  $operation
+     * @return string|null null when the field is missing, empty or not text
      */
-    private function text(array $movement, string $field): ?string
+    private function text(array $operation, string $field): ?string
     {
-        $value = $movement[$field] ?? null;
+        $value = $operation[$field] ?? null;
 
-        return is_string($value) ? $value : null;
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     private function token(#[\SensitiveParameter] Session $session): string

@@ -26,9 +26,14 @@ A pending Coverflex login holds no state at all: Coverflex checks the code by lo
 
 ## Movements
 
-- **Only the meal pocket.** Coverflex has other pockets, and extrato reads only the meal pocket's movements. A login with no meal pocket has no accounts.
-- **One request for the whole range.** It isn't known whether Coverflex reads the dates it is asked for in UTC or in Lisbon time. So extrato asks for a day more on each side, then keeps the movements whose Lisbon date is in the range.
-- **Left out:** cancelled movements, and Coverflex's own bookkeeping entries for a budget that expires, resets or is removed.
-- **Settled** is `true` once Coverflex marks the movement confirmed.
-- **Description** is the merchant's name, or Coverflex's description when there is no merchant. **Details** is Coverflex's subcategory. **ID** is Coverflex's own.
-- **Amounts** come in cents with a separate debit flag, which gives the sign.
+extrato reads Coverflex's operations, the list Coverflex's web app shows.
+
+- **Only the meal pocket.** Coverflex has other pockets, and extrato asks for the meal pocket's operations only. A login with no meal pocket has no accounts.
+- **One request for the whole range.** extrato asks for the operations from the midnight that starts the first day of the range to the midnight that ends the last, in Lisbon time, and sends both to Coverflex in UTC. Then it keeps the operations whose Lisbon date is in the range.
+- **All or nothing.** If Coverflex says it has more operations than it sent, extrato stops with an error rather than export part of the range.
+- **Left out:** cancelled and rejected operations.
+- **Settled** is `true` once Coverflex marks the operation confirmed.
+- **Description** is the merchant's name. An operation with no merchant is `Carregamento de alimentação` when it tops up the meal pocket, and `Coverflex` otherwise.
+- **Details** is Coverflex's category, such as `meals`, or null when it has none, as for a top-up.
+- **ID** is Coverflex's ID for the operation. It isn't the ID earlier versions of extrato exported for the same movement: see the [changelog](../../CHANGELOG.md).
+- **Amounts** come in cents with a separate debit flag, which gives the sign. For a purchase, the amount is the meal pocket's part, which Coverflex lists apart from the total, so a purchase paid partly from another pocket counts only what the meal pocket paid.
